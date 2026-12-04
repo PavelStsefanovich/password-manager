@@ -1,0 +1,172 @@
+ARG GO_IMAGE=docker.io/library/golang:1.27.4-bookworm
+
+FROM ${GO_IMAGE} AS builder
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    GOFLAGS="-mod=readonly"
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    binutils-mingw-w64-x86-64 \
+    ca-certificates \
+    gcc \
+    libc6-dev \
+    libgtk-3-dev \
+    libwebkit2gtk-4.1-dev \
+    pkg-config \
+    python3 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+
+# 1. Cache and verify Go modules against go.sum before copying source code.
+COPY go.mod go.sum ./
+RUN go mod download && go mod verify
+
+ARG TARGET_PLATFORMS=all
+
+# 2. Pre-compile third-party Go, Wails v2, GTK3/WebKitGTK, and WebView2 dependencies
+# using the exact build flags of the final steps so source edits hit Go's build cache cleanly.
+RUN echo "==> Pre-compiling test dependencies..." && \
+    go build \
+        golang.org/x/crypto/argon2 \
+        golang.org/x/crypto/chacha20poly1305 \
+        golang.org/x/crypto/pbkdf2 \
+        golang.org/x/term && \
+    CGO_ENABLED=0 go build \
+        github.com/wailsapp/wails/v2 \
+        github.com/wailsapp/wails/v2/pkg/options \
+        github.com/wailsapp/wails/v2/pkg/options/assetserver \
+        github.com/wailsapp/wails/v2/pkg/options/linux \
+        github.com/wailsapp/wails/v2/pkg/options/mac \
+        github.com/wailsapp/wails/v2/pkg/options/windows \
+        github.com/wailsapp/wails/v2/pkg/runtime \
+        golang.org/x/crypto/argon2 \
+        golang.org/x/crypto/chacha20poly1305 \
+        golang.org/x/crypto/pbkdf2 \
+        golang.org/x/term && \
+    if [ "${TARGET_PLATFORMS}" = "all" ] || [ "${TARGET_PLATFORMS}" = "linux" ] || [ "${TARGET_PLATFORMS}" = "cli" ]; then \
+        echo "==> Pre-compiling static Linux CLI dependencies..." && \
+        CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+            golang.org/x/crypto/argon2 \
+            golang.org/x/crypto/chacha20poly1305 \
+            golang.org/x/crypto/pbkdf2 \
+            golang.org/x/term; \
+    fi && \
+    if [ "${TARGET_PLATFORMS}" = "all" ] || [ "${TARGET_PLATFORMS}" = "windows" ] || [ "${TARGET_PLATFORMS}" = "cli" ]; then \
+        echo "==> Pre-compiling static Windows CLI dependencies..." && \
+        CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath \
+            golang.org/x/crypto/argon2 \
+            golang.org/x/crypto/chacha20poly1305 \
+            golang.org/x/crypto/pbkdf2 \
+            golang.org/x/term; \
+    fi && \
+    if [ "${TARGET_PLATFORMS}" = "all" ] || [ "${TARGET_PLATFORMS}" = "cli" ]; then \
+        echo "==> Pre-compiling static macOS CLI dependencies (amd64 & arm64)..." && \
+        CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath \
+            golang.org/x/crypto/argon2 \
+            golang.org/x/crypto/chacha20poly1305 \
+            golang.org/x/crypto/pbkdf2 \
+            golang.org/x/term && \
+        CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath \
+            golang.org/x/crypto/argon2 \
+            golang.org/x/crypto/chacha20poly1305 \
+            golang.org/x/crypto/pbkdf2 \
+            golang.org/x/term; \
+    fi && \
+    if [ "${TARGET_PLATFORMS}" = "all" ] || [ "${TARGET_PLATFORMS}" = "linux" ]; then \
+        echo "==> Pre-compiling Linux Wails v2 + WebKitGTK 4.1 dependencies..." && \
+        CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -tags desktop,production,webkit2_41 -trimpath \
+            github.com/wailsapp/wails/v2 \
+            github.com/wailsapp/wails/v2/pkg/options \
+            github.com/wailsapp/wails/v2/pkg/options/assetserver \
+            github.com/wailsapp/wails/v2/pkg/options/linux \
+            github.com/wailsapp/wails/v2/pkg/options/mac \
+            github.com/wailsapp/wails/v2/pkg/options/windows \
+            github.com/wailsapp/wails/v2/pkg/runtime \
+            golang.org/x/crypto/argon2 \
+            golang.org/x/crypto/chacha20poly1305 \
+            golang.org/x/crypto/pbkdf2 \
+            golang.org/x/term; \
+    fi && \
+    if [ "${TARGET_PLATFORMS}" = "all" ] || [ "${TARGET_PLATFORMS}" = "windows" ]; then \
+        echo "==> Pre-compiling Windows Wails v2 + WebView2 dependencies..." && \
+        CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags desktop,production -trimpath \
+            github.com/wailsapp/wails/v2 \
+            github.com/wailsapp/wails/v2/pkg/options \
+            github.com/wailsapp/wails/v2/pkg/options/assetserver \
+            github.com/wailsapp/wails/v2/pkg/options/linux \
+            github.com/wailsapp/wails/v2/pkg/options/mac \
+            github.com/wailsapp/wails/v2/pkg/options/windows \
+            github.com/wailsapp/wails/v2/pkg/runtime \
+            golang.org/x/crypto/argon2 \
+            golang.org/x/crypto/chacha20poly1305 \
+            golang.org/x/crypto/pbkdf2 \
+            golang.org/x/term; \
+    fi
+
+# 3. Copy source files.
+COPY cmd ./cmd
+COPY internal ./internal
+COPY pkg ./pkg
+COPY packaging ./packaging
+COPY scripts ./scripts
+COPY README.md LICENSE ./
+
+# 4. Verify zero network imports in core vault, mobile facade, and pure-Go CLI.
+RUN DEPS="$(go list -deps ./pkg/vault/... ./pkg/mobile/... ./internal/cli/... ./cmd/spm-cli)" && \
+    if echo "${DEPS}" | grep -Eq '^(net|net/http)$'; then \
+        echo "SECURITY ERROR: prohibited network package detected!" >&2; exit 1; \
+    fi
+
+# 5. Run automated unit, migration, and WebView CSP/backend security tests.
+RUN go test -v ./pkg/... ./internal/config/... ./internal/cli/... && \
+    CGO_ENABLED=0 go test -v ./internal/gui/...
+
+# 6. Build static pure-Go CLI binaries.
+RUN mkdir -p /out/linux /out/windows /out/macos && \
+    if [ "${TARGET_PLATFORMS}" = "all" ] || [ "${TARGET_PLATFORMS}" = "linux" ] || [ "${TARGET_PLATFORMS}" = "cli" ]; then \
+        echo "==> Building static Linux CLI..." && \
+        CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /out/linux/spm-cli ./cmd/spm-cli && \
+        chmod +x /out/linux/spm-cli; \
+    fi && \
+    if [ "${TARGET_PLATFORMS}" = "all" ] || [ "${TARGET_PLATFORMS}" = "windows" ] || [ "${TARGET_PLATFORMS}" = "cli" ]; then \
+        echo "==> Building static Windows CLI..." && \
+        CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o /out/windows/spm.exe ./cmd/spm-cli; \
+    fi && \
+    if [ "${TARGET_PLATFORMS}" = "all" ] || [ "${TARGET_PLATFORMS}" = "cli" ]; then \
+        echo "==> Building static macOS CLI (amd64 & arm64)..." && \
+        CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /out/macos/spm-cli-amd64 ./cmd/spm-cli && \
+        CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o /out/macos/spm-cli-arm64 ./cmd/spm-cli && \
+        chmod +x /out/macos/spm-cli-amd64 /out/macos/spm-cli-arm64; \
+    fi
+
+# 7. Build unified Linux Desktop GUI + CLI binary (GTK3 + WebKitGTK 4.1).
+RUN if [ "${TARGET_PLATFORMS}" = "all" ] || [ "${TARGET_PLATFORMS}" = "linux" ]; then \
+        echo "==> Building Linux Desktop GUI + CLI (WebKitGTK 4.1)..." && \
+        CGO_ENABLED=1 GOOS=linux GOARCH=amd64 \
+            go build -v -tags desktop,production,webkit2_41 -trimpath -ldflags="-s -w" -o /out/linux/spm ./cmd/spm && \
+        cp packaging/icons/favicon.png /out/linux/favicon.png && \
+        cp scripts/install-linux.sh scripts/uninstall-linux.sh README.md /out/linux/ && \
+        chmod +x /out/linux/spm /out/linux/install-linux.sh /out/linux/uninstall-linux.sh; \
+    fi
+
+# 8. Cross-compile pure-Go Windows Desktop GUI binary (Wails v2 WebView2, CGO_ENABLED=0).
+# Embeds PE VERSIONINFO + PerMonitorV2 manifest + icon via windres, keeping Go symbol tables intact.
+RUN if [ "${TARGET_PLATFORMS}" = "all" ] || [ "${TARGET_PLATFORMS}" = "windows" ]; then \
+        echo "==> Building pure-Go Windows Desktop GUI (WebView2, CGO_ENABLED=0)..." && \
+        (cd packaging/windows && x86_64-w64-mingw32-windres --preprocessor=cpp -i app.rc -O coff -o ../../cmd/spm/rsrc_windows_amd64.syso) && \
+        CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
+            go build -v -tags desktop,production -trimpath -ldflags="-H=windowsgui" -o /out/windows/SimplePasswordManager.exe ./cmd/spm && \
+        rm -f cmd/spm/rsrc_windows_amd64.syso && \
+        cp packaging/icons/favicon.ico /out/windows/favicon.ico && \
+        cp scripts/install-windows.ps1 scripts/uninstall-windows.ps1 README.md /out/windows/; \
+    fi
+
+# 9. Clean empty directories and generate SHA-256 manifest for built binaries.
+RUN rmdir --ignore-fail-on-non-empty /out/linux /out/windows /out/macos && \
+    cd /out && \
+    find . -type f \( -name 'spm*' -o -name '*.exe' \) -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+
+# Final scratch export stage: contains ONLY compiled artifacts & install helpers.
+FROM scratch AS export
+COPY --from=builder /out/ /

@@ -1,0 +1,11 @@
+.git
+dist
+build
+*:Zone.Identifier
+*.spmv
+*.db
+*.sqlite3
+*.zip
+*.tar.gz
+venv
+.venv

@@ -1,91 +1,101 @@
-# Password Manager
+![alt](packaging/icons/favicon.png)
 
-> Simple password manager that stores secrets locally on your computer.
+# Simple Password Manager
 
-The app does not access public Internet in any way, so it's up to you to sync your secrets across devices. One option is to use one of the cloud storage providers that automatically syncs specific files on your computer, such as Google Drive or OneDrive. The secret data is encrypted at rest and can only be decrypted with master password.
+> Offline, zero-trust password manager storing secrets in a single encrypted `.spmv` vault file (`Argon2id` + `XChaCha20-Poly1305`).
 
-## Build From Source
-The whole idea behind this project is to have absolute visibility into how the app is handling your sensitive data - so called zero trust approach. Therefore, I provided build scripts for each of the target platforms (Windows, MacOS, Linux), that should allow you to easily build the app directly from the source code, rather than use pre-packaged bundles or binaries.
+Simple Password Manager never connects to the Internet. You own your encrypted `.spmv` vault file and can sync it across computers and devices using any file-sync solution you already trust (such as Google Drive, OneDrive, or Syncthing). Because transparency matters for security tools, you can audit the codebase and build your own binary in seconds instead of trusting pre-built packages.
 
-Building from source also reduces the chances of incompatibility with your specific system.
+---
 
-### Windows
-```powershell
-# navigate to the project root directory (update path as needed)
-cd <project_root>
-# run build script
-.\win-build.ps1
-# run installation script (update path as needed)
-.\dist\SimplePasswordManager\win-install.ps1
+## Build & Install From Source
+
+Choose **Option 1 (Native Scripts)** to compile directly with your OS toolchain, or **Option 2 (Container Builder)** to compile inside an isolated Docker/Podman container without installing compilers on your host machine.
+
+### Option 1: Native Build Scripts (Zero Container Images)
+
+#### Linux (Ubuntu / Debian)
+```bash
+# 1. Install Go and GTK3/WebKitGTK headers (once)
+sudo apt-get update && sudo apt-get install -y golang-go gcc pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+
+# 2. Build unified binary (Desktop GUI + CLI)
+./scripts/build-linux.sh
+
+# 3. Install to ~/.local/bin/spm + desktop launcher (no sudo needed)
+./scripts/install-linux.sh
+```
+*(Headless server without GTK/WebKit? Run `./scripts/build-linux.sh --cli-only` — requires only `go`.)*
+
+#### macOS
+```bash
+# 1. Install Xcode Command Line Tools & Go (once)
+xcode-select --install
+brew install go
+
+# 2. Build SimplePasswordManager.app bundle (WKWebView GUI + CLI)
+./scripts/build-macos.sh
+
+# 3. Install to ~/Applications + ~/.local/bin/spm
+./scripts/install-macos.sh
 ```
 
-### MacOS
+#### Windows (PowerShell)
 ```powershell
-# navigate to the project root directory (update path as needed)
-cd <project_root>
-# run build script
-bash macos-build.sh
-# run installation script (update path as needed)
-bash dist/package/SimplePasswordManager/macos-install.sh
+# 1. Install Go (once — zero C compiler / MinGW required!)
+winget install GoLang.Go
+
+# 2. Build SimplePasswordManager.exe (WebView2 GUI) + spm.exe (CLI)
+.\scripts\build-windows.ps1
+
+# 3. Install to %LOCALAPPDATA%\Programs\SimplePasswordManager + Start Menu + User PATH
+.\scripts\install-windows.ps1
 ```
 
-### Linux
-```powershell
-# navigate to the project root directory (update path as needed)
-cd <project_root>
-# run build script
-bash linux-build.sh
-# run installation script (update path as needed)
-bash dist/SimplePasswordManager/linux-install.sh
+---
+
+### Option 2: Hermetic Container Builder (Docker or Podman — Zero Host Compilers)
+
+If you have **Docker** or **Podman** installed, you can build Linux, Windows, and macOS CLI binaries plus Linux and Windows Desktop GUIs inside a disposable container:
+
+```bash
+# Auto-detects Docker or Podman (exports to ./dist/docker/)
+./scripts/build-docker.sh
+
+# Tip: build a single platform target quickly:
+./scripts/build-docker.sh --platform windows
+./scripts/build-docker.sh --platform linux
 ```
-> NOTE: Linux flows (build/install/uninstall/runtime) have not been tested.
 
+*(Note: Native macOS `.app` GUI bundles require Apple's Cocoa/WKWebView SDK and must be built on macOS via `./scripts/build-macos.sh`.)*
 
-## Download Pre-built Package
-If you prefer to use pre-built package, please follow these steps:
+---
 
-1. Download a zip package for your platform from [password-manager/releases](https://github.com/PavelStsefanovich/password-manager/releases) page
+## Quick Start
 
-2. Extract files from zip package:
-   + On Windows: extraction directory will be used as installation directory.
-   + On MacOS: extraction directory is temporary, files can be extracted anywhere
-   + On Linux: you guys usually have your own ways, so do what you want
+### Desktop GUI
+- **Linux / macOS:** Launch **Simple Password Manager** from your app menu, or run `spm` with no arguments.
+- **Windows:** Launch **Simple Password Manager** from the Start Menu (`SimplePasswordManager.exe`).
 
-3. Run installation script inside the extraction directory
-   ```powershell
-   # navigate to the extraction directory
-   cd <extraction_dir>
+### Terminal CLI
+```bash
+# Create a new encrypted vault
+spm init ~/GoogleDrive/personal.spmv
 
-   # Windows
-   .\win-install.ps1
+# Add, list, and retrieve secrets (remembers last used vault automatically)
+spm add --name "GitHub" --identity "you@example.com" --url "https://github.com"
+spm list
+spm get GitHub --show
 
-   # MacOS
-   bash macos-install.sh
+# Migrate an existing v1.x SQLite (.db) vault to v2 (.spmv)
+spm import-sqlite --from ~/old-vault.db --to ~/GoogleDrive/personal.spmv
+```
 
-   # Linux
-   bash macos-install.sh
-   ```
-   > NOTE: On Mac OS you will be prompted to enter your `sudo` password (most likely the one you use to log in to your Mac). You can also manually move SimplePasswordManager.app bundle into your `/Applications` directory.
+---
 
-## How To USE
-- On the first run you will be prompted to create a new vault. The vault must have `.db` extension.
-- If you did not immediately create the vault, you can do it later from the `File` menu.
-- You can choose location for your vault that is monitored by the cloud storage clent, such as Google Drive or OneDrive to have it synced across your devices (you will need to install the Password Manager app on each of your devices).
-- You can create more than one vault and switch between them. The vault that you used the last will be selected next time that you open the app.
+## Documentation
 
-## Upgrade
-Upgrade process is pretty sraight forward:
-
-### Windows
-1. Download new pre-build package or re-build from source with *-package* option to create a zip file (dont forget to run `git pull` first).
-2. Extract the zip package into the exiting installation directory and choose to overwrite with new files (if you instaled directly from `dist` directory, you dont even need to package new zip, just rebuild).
-3. You should be good to go. There is no need to run install script, unless you change the installation directory.
-
-### MacOS
-1. Download pre-built package, or re-build from source (dont forget to run `git pull` first)
-2. Run `bash macos-install.sh` script from package directory (such as `./package/SimplePasswordManager`), or just manually move SimplePasswordManager.app into /Applications directory.
-
-# Lastly
-If you experience any issues, I will be happy to hear about them, but please dont expect me to fix them immediately, as I do not actively maintain this project. You have the source, feel free to tune it to your needs.
-
-Have fun and stay safe!
+- **[Architecture & `.spmv` Specification](docs/architecture.md)** — Cryptographic design, binary vault layout, Wails v2 WebView CSP lockdown, revision/conflict guard, and offline verification.
+- **[Build & Platform Guide](docs/build.md)** — Detailed OS prerequisites, native vs. container builds, Windows 11 Smart App Control notes, and Android / Samsung `adb install` setup.
+- **[Usage & Sync Guide](docs/usage.md)** — Desktop GUI walkthrough, full CLI flag reference, v1 `.db` migration, Read-Only mode, and Google Drive sync best practices.
+- **[Agent Guidelines (`AGENTS.md`)](AGENTS.md)** — Repository structure, security invariants, and verification rules for contributors and coding agents.

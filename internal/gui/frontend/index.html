@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="system">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';">
+  <title>Simple Password Manager</title>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Application Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="/favicon.png" alt="Logo" class="brand-icon">
+        <span class="brand-title">Simple Password Manager</span>
+      </div>
+
+      <nav class="nav-actions">
+        <div class="dropdown" id="vaultMenuWrap">
+          <button type="button" class="btn btn-ghost" id="btnVaultMenu" aria-haspopup="true" aria-expanded="false">
+            <span>Vault</span>
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6"></path>
+            </svg>
+          </button>
+          <div class="dropdown-menu hidden" id="vaultDropdown" role="menu">
+            <button type="button" class="dropdown-item" id="menuOpenVault">Open Vault...</button>
+            <button type="button" class="dropdown-item" id="menuNewVault">New Vault...</button>
+            <button type="button" class="dropdown-item" id="menuImportSQLite">Import v1 SQLite (.db)...</button>
+            <div class="dropdown-sep"></div>
+            <button type="button" class="dropdown-item" id="menuChangePassword">Change Master Password...</button>
+            <button type="button" class="dropdown-item" id="menuLockVault">Lock Vault</button>
+            <div class="dropdown-sep"></div>
+            <button type="button" class="dropdown-item danger" id="menuDeleteVault">Delete Vault...</button>
+          </div>
+        </div>
+
+        <div class="dropdown" id="themeMenuWrap">
+          <button type="button" class="btn btn-ghost btn-icon-only" id="btnThemeMenu" title="Theme" aria-label="Theme" aria-haspopup="true" aria-expanded="false">
+            <!-- Lucide: monitor (System) -->
+            <svg id="iconThemeSystem" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="20" height="14" x="2" y="3" rx="2"></rect>
+              <line x1="8" x2="16" y1="21" y2="21"></line>
+              <line x1="12" x2="12" y1="17" y2="21"></line>
+            </svg>
+            <!-- Lucide: sun (Light) -->
+            <svg id="iconThemeLight" class="icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2"></path>
+              <path d="M12 20v2"></path>
+              <path d="m4.93 4.93 1.41 1.41"></path>
+              <path d="m17.66 17.66 1.41 1.41"></path>
+              <path d="M2 12h2"></path>
+              <path d="M20 12h2"></path>
+              <path d="m6.34 17.66-1.41 1.41"></path>
+              <path d="m19.07 4.93-1.41 1.41"></path>
+            </svg>
+            <!-- Lucide: moon (Dark) -->
+            <svg id="iconThemeDark" class="icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+            </svg>
+          </button>
+          <div class="dropdown-menu dropdown-menu-compact hidden" id="themeDropdown" role="menu">
+            <button type="button" class="dropdown-item" id="themeOptSystem" data-theme-opt="system">System</button>
+            <button type="button" class="dropdown-item" id="themeOptLight" data-theme-opt="light">Light</button>
+            <button type="button" class="dropdown-item" id="themeOptDark" data-theme-opt="dark">Dark</button>
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-ghost btn-icon-only" id="btnSettings" title="Settings" aria-label="Settings">
+          <!-- Lucide: settings -->
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        </button>
+
+        <button type="button" class="btn btn-ghost btn-icon-only" id="btnAbout" title="About" aria-label="About">
+          <!-- Lucide: info -->
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M12 16v-4"></path>
+            <path d="M12 8h.01"></path>
+          </svg>
+        </button>
+      </nav>
+    </header>
+
+    <!-- Action & Search Toolbar -->
+    <section class="toolbar">
+      <div class="toolbar-left">
+        <button type="button" class="btn btn-add-circle" id="btnAdd" title="Add Secret" aria-label="Add Secret" disabled>
+          <!-- Lucide: circle-plus -->
+          <svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M8 12h8"></path>
+            <path d="M12 8v8"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="toolbar-right">
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+          </svg>
+          <input type="search" id="searchInput" class="search-input" placeholder="Search secrets... (Ctrl+F)" autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+    </section>
+
+    <!-- Secrets Table -->
+    <main class="table-container">
+      <table class="secrets-table" id="secretsTable">
+        <thead>
+          <tr>
+            <th data-col="name" class="sortable">Name <span class="sort-indicator" id="sort-name"></span></th>
+            <th data-col="identity" class="sortable">Identity <span class="sort-indicator" id="sort-identity"></span></th>
+            <th data-col="url" class="sortable">URL <span class="sort-indicator" id="sort-url"></span></th>
+            <th data-col="updated_at" class="sortable">Updated <span class="sort-indicator" id="sort-updated_at"></span></th>
+          </tr>
+        </thead>
+        <tbody id="secretsBody"></tbody>
+      </table>
+
+      <div class="empty-state" id="emptyState">
+        <p class="empty-title" id="emptyTitle">No vault is open</p>
+        <p class="empty-sub" id="emptySub">Open an existing .spmv vault or create a new one to begin.</p>
+        <div class="empty-actions" id="emptyActions">
+          <button type="button" class="btn btn-primary" id="emptyBtnOpen">Open Vault</button>
+          <button type="button" class="btn btn-secondary" id="emptyBtnNew">New Vault</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Status Bar -->
+    <footer class="statusbar">
+      <span class="status-msg" id="statusMessage">Ready</span>
+      <span class="vault-badge" id="vaultBadge">No vault open</span>
+    </footer>
+  </div>
+
+  <!-- Open / Create Vault Modal -->
+  <div class="modal-backdrop hidden" id="vaultModal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="vaultModalTitle">
+      <div class="modal-header">
+        <h2 id="vaultModalTitle">Open Vault</h2>
+        <div class="segmented" role="tablist">
+          <button type="button" class="seg-btn active" id="tabOpenVault">Open</button>
+          <button type="button" class="seg-btn" id="tabCreateVault">Create New</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="vaultPathInput">Vault File (.spmv)</label>
+          <div class="input-row">
+            <input type="text" id="vaultPathInput" class="input" placeholder="Path to .spmv vault file" autocomplete="off">
+            <button type="button" class="btn btn-icon btn-icon-only" id="btnBrowseVault" title="Browse..." aria-label="Browse vault file">
+              <!-- Lucide: folder-open -->
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="vaultPasswordInput">Master Password</label>
+          <input type="password" id="vaultPasswordInput" class="input" placeholder="Enter master password" autocomplete="off">
+        </div>
+        <div class="field-group hidden" id="vaultConfirmGroup">
+          <label for="vaultConfirmInput">Confirm Master Password</label>
+          <input type="password" id="vaultConfirmInput" class="input" placeholder="Re-enter master password" autocomplete="off">
+        </div>
+        <div class="field-group" id="vaultReadOnlyGroup">
+          <label class="checkbox-row">
+            <input type="checkbox" id="vaultOpenReadOnly">
+            <span>Open in Read-Only mode</span>
+          </label>
+        </div>
+        <p class="error-text hidden" id="vaultModalError"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btnVaultModalCancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btnVaultModalSubmit">Unlock</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- View / Add / Edit Secret Modal -->
+  <div class="modal-backdrop hidden" id="secretModal">
+    <div class="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="secretModalTitle">
+      <div class="modal-header">
+        <h2 id="secretModalTitle">View Secret</h2>
+        <span class="modal-meta" id="secretModalMeta"></span>
+      </div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="secNameInput">Name</label>
+          <div class="input-row">
+            <input type="text" id="secNameInput" class="input" autocomplete="off" spellcheck="false">
+            <button type="button" class="btn btn-icon btn-icon-only hidden" id="btnCopyName" title="Copy Name" aria-label="Copy Name">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
+                <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="secIdentityInput">Identity</label>
+          <div class="input-row">
+            <input type="text" id="secIdentityInput" class="input" autocomplete="off" spellcheck="false">
+            <button type="button" class="btn btn-icon btn-icon-only" id="btnCopyIdentity" title="Copy Identity" aria-label="Copy Identity">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
+                <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="secSecretInput">Secret</label>
+          <div class="input-row">
+            <input type="password" id="secSecretInput" class="input mono" autocomplete="off" spellcheck="false">
+            <button type="button" class="btn btn-icon btn-icon-only" id="btnToggleSecretVis" title="Show/Hide Secret" aria-label="Show or Hide Secret">
+              <!-- Lucide: eye -->
+              <svg id="iconEyeShow" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+              <!-- Lucide: eye-off -->
+              <svg id="iconEyeHide" class="icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"></path>
+                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"></path>
+                <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"></path>
+                <line x1="2" x2="22" y1="2" y2="22"></line>
+              </svg>
+            </button>
+            <button type="button" class="btn btn-icon btn-icon-only" id="btnCopySecret" title="Copy Secret" aria-label="Copy Secret">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
+                <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="secUrlInput">URL</label>
+          <div class="input-row">
+            <input type="text" id="secUrlInput" class="input" autocomplete="off" spellcheck="false">
+            <button type="button" class="btn btn-icon btn-icon-only" id="btnCopyUrl" title="Copy URL" aria-label="Copy URL">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
+                <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="secNotesInput">Notes</label>
+          <textarea id="secNotesInput" class="input textarea" rows="4" spellcheck="false"></textarea>
+        </div>
+        <p class="error-text hidden" id="secretModalError"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-icon-only hidden" id="btnSwitchToEdit" title="Edit Secret" aria-label="Edit Secret">
+          <!-- Lucide: pencil -->
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path>
+            <path d="m15 5 4 4"></path>
+          </svg>
+        </button>
+        <button type="button" class="btn btn-danger-icon btn-icon-only hidden" id="btnDeleteSecretInModal" title="Delete Secret" aria-label="Delete Secret">
+          <!-- Lucide: trash-2 -->
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 6h18"></path>
+            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path>
+            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
+            <line x1="10" x2="10" y1="11" y2="17"></line>
+            <line x1="14" x2="14" y1="11" y2="17"></line>
+          </svg>
+        </button>
+        <span class="feedback-pill hidden" id="secretCopyFeedback"></span>
+        <div class="spacer"></div>
+        <button type="button" class="btn btn-ghost" id="btnSecretModalCancel">Close</button>
+        <button type="button" class="btn btn-primary hidden" id="btnSecretModalSave">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import Legacy SQLite Modal -->
+  <div class="modal-backdrop hidden" id="importModal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
+      <div class="modal-header">
+        <h2 id="importModalTitle">Import v1 SQLite (.db) Vault</h2>
+      </div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="importSrcInput">Legacy SQLite File (.db)</label>
+          <div class="input-row">
+            <input type="text" id="importSrcInput" class="input" placeholder="Path to v1 .db vault">
+            <button type="button" class="btn btn-icon btn-icon-only" id="btnBrowseImportSrc" title="Browse..." aria-label="Browse legacy SQLite file">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="importDstInput">New Encrypted Vault (.spmv)</label>
+          <div class="input-row">
+            <input type="text" id="importDstInput" class="input" placeholder="Destination .spmv path">
+            <button type="button" class="btn btn-icon btn-icon-only" id="btnBrowseImportDst" title="Browse..." aria-label="Browse destination vault file">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="importPwInput">Legacy Master Password</label>
+          <input type="password" id="importPwInput" class="input" placeholder="Master password of v1 .db vault">
+        </div>
+        <p class="error-text hidden" id="importModalError"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btnImportCancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btnImportSubmit">Import &amp; Open</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Change Master Password Modal -->
+  <div class="modal-backdrop hidden" id="passwdModal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="passwdModalTitle">
+      <div class="modal-header">
+        <h2 id="passwdModalTitle">Change Master Password</h2>
+      </div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="newPwInput">New Master Password</label>
+          <input type="password" id="newPwInput" class="input" placeholder="Enter new master password">
+        </div>
+        <div class="field-group">
+          <label for="confirmPwInput">Confirm New Master Password</label>
+          <input type="password" id="confirmPwInput" class="input" placeholder="Confirm new master password">
+        </div>
+        <p class="error-text hidden" id="passwdModalError"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btnPasswdCancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btnPasswdSubmit">Update Password</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Vault Modal -->
+  <div class="modal-backdrop hidden" id="deleteVaultModal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="deleteVaultModalTitle">
+      <div class="modal-header">
+        <h2 id="deleteVaultModalTitle">Delete Vault Permanently</h2>
+      </div>
+      <div class="modal-body">
+        <p class="warning-text" id="deleteVaultDesc"></p>
+        <div class="field-group">
+          <label for="deleteConfirmInput">Type DELETE to confirm</label>
+          <input type="text" id="deleteConfirmInput" class="input" placeholder="DELETE" autocomplete="off">
+        </div>
+        <p class="error-text hidden" id="deleteVaultError"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btnDeleteVaultCancel">Cancel</button>
+        <button type="button" class="btn btn-danger" id="btnDeleteVaultSubmit">Delete Vault</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Secret Confirmation Modal -->
+  <div class="modal-backdrop hidden" id="deleteSecretModal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="deleteSecretModalTitle">
+      <div class="modal-header">
+        <h2 id="deleteSecretModalTitle">Delete Secret</h2>
+      </div>
+      <div class="modal-body">
+        <p id="deleteSecretDesc"></p>
+        <p class="error-text hidden" id="deleteSecretError"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btnDeleteSecretCancel">Cancel</button>
+        <button type="button" class="btn btn-danger" id="btnDeleteSecretSubmit">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sync Conflict Confirmation Modal -->
+  <div class="modal-backdrop hidden" id="conflictModal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="conflictModalTitle">
+      <div class="modal-header">
+        <h2 id="conflictModalTitle">Sync Conflict Detected</h2>
+      </div>
+      <div class="modal-body">
+        <p class="warning-text" id="conflictDesc"></p>
+        <p class="muted-note">Another device or cloud sync client updated this vault file after you opened it. Force-saving will overwrite the file on disk with your local copy.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btnConflictCancel">Cancel Save</button>
+        <button type="button" class="btn btn-danger" id="btnConflictForce">Force Overwrite</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+      <div class="modal-header">
+        <h2 id="settingsModalTitle">Settings</h2>
+      </div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="setThemeSelect">Default Theme</label>
+          <select id="setThemeSelect" class="input">
+            <option value="system">System (Follow OS Theme)</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
+        <div class="field-row">
+          <div class="field-group">
+            <label for="setTimeoutInput">Inactivity Lock (seconds)</label>
+            <input type="number" min="15" id="setTimeoutInput" class="input">
+          </div>
+          <div class="field-group">
+            <label for="setWarningInput">Warning Countdown (seconds)</label>
+            <input type="number" min="5" id="setWarningInput" class="input">
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="setConfigPath">Config File</label>
+          <div class="input-row">
+            <input type="text" id="setConfigPath" class="input mono" readonly>
+            <button type="button" class="btn btn-icon btn-icon-only" id="btnCopyConfigPath" title="Copy Config Path" aria-label="Copy Config Path">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
+                <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <p class="error-text hidden" id="settingsError"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btnSettingsCancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btnSettingsSave">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Inactivity Warning Modal -->
+  <div class="modal-backdrop hidden" id="inactivityModal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="inactivityModalTitle">
+      <div class="modal-header">
+        <h2 id="inactivityModalTitle">Inactivity Warning</h2>
+      </div>
+      <div class="modal-body">
+        <p id="inactivityMsg">The application has been inactive and will lock and close soon.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" id="btnKeepOpen">Keep Open</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- About Modal -->
+  <div class="modal-backdrop hidden" id="aboutModal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="aboutModalTitle">
+      <div class="modal-header">
+        <h2 id="aboutModalTitle">About Simple Password Manager</h2>
+      </div>
+      <div class="modal-body">
+        <div class="about-block">
+          <p><strong id="aboutName"></strong> <span id="aboutVersion"></span></p>
+          <p>Vault Format: Single-File Encrypted Vault (<code>.spmv</code>)</p>
+          <p>Cryptography: Argon2id KDF + XChaCha20-Poly1305 AEAD</p>
+          <p>Network Access: Strictly Offline (Zero Internet, Strict WebView CSP)</p>
+          <p>Homepage: <button type="button" class="link-btn" id="aboutHomePage" title="Open homepage in browser"></button></p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" id="btnAboutClose">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
