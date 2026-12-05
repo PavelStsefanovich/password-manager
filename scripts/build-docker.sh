@@ -7,17 +7,19 @@ cd "${ROOT_DIR}"
 
 ENGINE="${CONTAINER_ENGINE:-auto}"
 PLATFORMS="all"
+ANDROID_ABI="arm64"
 OUT_DIR="${ROOT_DIR}/dist/docker"
 
 usage() {
     cat <<EOF
-Usage: $0 [--engine auto|docker|podman] [--platform all|linux|windows|cli] [--out <dir>]
+Usage: $0 [--engine auto|docker|podman] [--platform all|linux|windows|cli|android] [--abi arm64|all] [--out <dir>]
 
 Builds binaries hermetically inside a disposable container using Docker or Podman.
 
 Options:
   --engine <name>      Container engine: auto (default), docker, or podman
-  --platform <target>  What to compile: all (default), linux, windows, or cli
+  --platform <target>  What to compile: all (desktop+CLI, default), linux, windows, cli, or android
+  --abi <abi>          Android ABI target when --platform android: arm64 (default) or all
   --out <dir>          Output directory (default: ./dist/docker)
   -h, --help           Show this help message
 EOF
@@ -31,6 +33,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --platform)
             PLATFORMS="${2:-}"
+            shift 2
+            ;;
+        --abi)
+            ANDROID_ABI="${2:-}"
             shift 2
             ;;
         --out)
@@ -50,9 +56,17 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "${PLATFORMS}" in
-    all|linux|windows|cli) ;;
+    all|linux|windows|cli|android) ;;
     *)
-        echo "Error: Invalid --platform '${PLATFORMS}' (expected all, linux, windows, or cli)." >&2
+        echo "Error: Invalid --platform '${PLATFORMS}' (expected all, linux, windows, cli, or android)." >&2
+        exit 1
+        ;;
+esac
+
+case "${ANDROID_ABI}" in
+    arm64|all) ;;
+    *)
+        echo "Error: Invalid --abi '${ANDROID_ABI}' (expected arm64 or all)." >&2
         exit 1
         ;;
 esac
@@ -93,9 +107,107 @@ CONTAINER_TOOL="$(resolve_engine)"
 rm -rf "${OUT_DIR}"
 mkdir -p "${OUT_DIR}"
 
+ensure_android_keystore() {
+    local ks_dir="${SPM_ANDROID_KEYSTORE_DIR:-${HOME}/.config/SimplePasswordManager}"
+    local ks_file="${SPM_ANDROID_KEYSTORE:-${ks_dir}/android-release.keystore}"
+    local ks_props="${SPM_ANDROID_KEYSTORE_PROPS:-${ks_dir}/android-keystore.env}"
+
+    mkdir -p "${ks_dir}"
+    chmod 700 "${ks_dir}"
+
+    if [[ -f "${ks_file}" && ! -f "${ks_props}" ]]; then
+        echo "Error: Keystore exists at '${ks_file}', but props file '${ks_props}' is missing." >&2
+        echo "Provide SPM_ANDROID_KEYSTORE_PROPS or create '${ks_props}' with KEY_ALIAS, STORE_PASS, KEY_PASS." >&2
+        exit 1
+    fi
+
+    if [[ ! -f "${ks_file}" ]]; then
+        echo "==> Generating persistent local Android release keystore at: ${ks_file}"
+        local rand_store rand_key
+        rand_store="$(od -An -tx1 -N24 /dev/urandom | tr -d ' \n')"
+        # PKCS12 keystores require storepass and keypass to match.
+        rand_key="${rand_store}"
+
+        umask 077
+        cat > "${ks_props}" <<EOF
+KEY_ALIAS=simplepasswordmanager
+STORE_PASS=${rand_store}
+KEY_PASS=${rand_key}
+EOF
+        chmod 600 "${ks_props}"
+
+        if command -v keytool >/dev/null 2>&1; then
+            keytool -genkeypair -v \
+                -keystore "${ks_file}" \
+                -storetype PKCS12 \
+                -alias simplepasswordmanager \
+                -keyalg RSA \
+                -keysize 4096 \
+                -validity 10000 \
+                -storepass "${rand_store}" \
+                -keypass "${rand_key}" \
+                -dname "CN=Simple Password Manager, O=Local Self-Signed, C=US"
+        else
+            echo "==> Host 'keytool' not found; initializing Android base image to generate local keystore..."
+            local base_tag="spm-android-base:local"
+            if [[ "${CONTAINER_TOOL}" == "podman" ]]; then
+                podman build --file "${ROOT_DIR}/Dockerfile.build" --target android-base --tag "${base_tag}" "${ROOT_DIR}"
+            else
+                docker build --file "${ROOT_DIR}/Dockerfile.build" --target android-base --tag "${base_tag}" "${ROOT_DIR}"
+            fi
+            local ks_dir_abs ks_base
+            ks_dir_abs="$(cd "$(dirname "${ks_file}")" && pwd)"
+            ks_base="$(basename "${ks_file}")"
+            "${CONTAINER_TOOL}" run --rm \
+                -v "${ks_dir_abs}:/keys:Z" \
+                "${base_tag}" \
+                keytool -genkeypair -v \
+                    -keystore "/keys/${ks_base}" \
+                    -storetype PKCS12 \
+                    -alias simplepasswordmanager \
+                    -keyalg RSA \
+                    -keysize 4096 \
+                    -validity 10000 \
+                    -storepass "${rand_store}" \
+                    -keypass "${rand_key}" \
+                    -dname "CN=Simple Password Manager, O=Local Self-Signed, C=US"
+        fi
+        chmod 600 "${ks_file}"
+        echo "==> Keystore saved locally (NOT committed to git). Back it up if you want seamless adb install -r upgrades across machines."
+    fi
+
+    ANDROID_KS_FILE="${ks_file}"
+    ANDROID_KS_PROPS="${ks_props}"
+}
+
 echo "==> Building '${PLATFORMS}' artifacts inside isolated container using ${CONTAINER_TOOL}..."
 
-if [[ "${CONTAINER_TOOL}" == "podman" ]]; then
+if [[ "${PLATFORMS}" == "android" ]]; then
+    ensure_android_keystore
+    if [[ "${CONTAINER_TOOL}" == "podman" ]]; then
+        podman build \
+            --file "${ROOT_DIR}/Dockerfile.build" \
+            --build-arg "ANDROID_ABI=${ANDROID_ABI}" \
+            --secret "id=android_keystore,src=${ANDROID_KS_FILE}" \
+            --secret "id=android_keystore_props,src=${ANDROID_KS_PROPS}" \
+            --target export-android \
+            --output "type=local,dest=${OUT_DIR}" \
+            "${ROOT_DIR}"
+    else
+        if ! docker buildx version >/dev/null 2>&1; then
+            echo "Error: Building Android APK via Docker requires 'docker buildx' (for --secret mounts)." >&2
+            exit 1
+        fi
+        docker buildx build \
+            --file "${ROOT_DIR}/Dockerfile.build" \
+            --build-arg "ANDROID_ABI=${ANDROID_ABI}" \
+            --secret "id=android_keystore,src=${ANDROID_KS_FILE}" \
+            --secret "id=android_keystore_props,src=${ANDROID_KS_PROPS}" \
+            --target export-android \
+            --output "type=local,dest=${OUT_DIR}" \
+            "${ROOT_DIR}"
+    fi
+elif [[ "${CONTAINER_TOOL}" == "podman" ]]; then
     podman build \
         --file "${ROOT_DIR}/Dockerfile.build" \
         --build-arg "TARGET_PLATFORMS=${PLATFORMS}" \

@@ -116,12 +116,15 @@ After verifying your new `.spmv` vault opens and lists all secrets, securely del
 
 Because Simple Password Manager never connects to cloud APIs itself, keep these practices in mind when sharing a `.spmv` file across desktop and mobile:
 
-1. **Automatic Read-Only at Rest:** The Desktop GUI automatically keeps vaults in **Read-Only** mode unless you are actively in an Add, Edit, Delete, or Change Master Password dialog—guaranteeing viewing/copying never modifies the file or triggers sync uploads. On mobile (Phase 3), sessions also default to **Read-Only** behind an explicit *"Enable Editing"* toggle.
+1. **Automatic Read-Only at Rest:** Both the Desktop GUI and the Android app automatically keep vaults in **Read-Only** mode while browsing, searching, and viewing/copying secrets—guaranteeing lookup never modifies the file or triggers sync uploads. Writes are unlocked automatically only while adding, editing, deleting, or changing the master password, and return to Read-Only immediately on save or cancel.
 2. **Let Sync Clients Settle:** Wait a few seconds after saving on Desktop so Google Drive Desktop finishes uploading before unlocking and editing on another device.
 3. **Built-In Conflict Detection:** Every write increments the vault's internal `revision` counter. If a background sync updates the `.spmv` file while you have it unlocked, Simple Password Manager detects the digest/revision mismatch (`Sync Conflict Detected`) and warns you before overwriting.
 4. **CLI & Sync Behavior:**
    - **Read commands (`list`, `get`, `info`):** Open the `.spmv` file strictly read-only in memory with zero disk writes or timestamp changes, so sync clients never re-upload the vault.
    - **Write commands (`add`, `edit`, `rm`, `passwd`):** Check the baseline SHA-256 digest for external changes (`ErrVaultModifiedExternally`), increment `revision`, and perform a single atomic `.tmp` + `fsync` + rename write so sync clients upload one clean version. If the Desktop GUI was already left open while you edited via CLI, saving from the GUI detects the newer on-disk revision and prompts before overwriting.
-5. **Android Google Drive Options (Phase 3):**
-   - **Direct SAF Picker:** Open the `.spmv` file directly from the Google Drive provider in Android's system file picker (convenient for primarily Read-Only mobile lookup and occasional edits).
+5. **Android App (`android/`) & Google Drive SAF:**
+   - **Direct SAF Picker:** Tap **Open .spmv via Files / Google Drive** to select a `.spmv` vault via Android's Storage Access Framework (`content://`) with persisted URI permissions, or manage app-private local `.spmv` vaults.
+   - **Scoped Edit Protection:** Tapping a secret opens its read-only View screen (with masked secret, eye toggle, and copy buttons). Tap the **pencil (Edit)** icon inside View Secret to unlock editing, reveal the **Generate Strong Password** panel, or delete the entry; cancelling or saving immediately re-locks Read-Only mode.
+   - **Screen & Clipboard Security:** `FLAG_SECURE` blocks screenshots and recents previews; secret copies are flagged `EXTRA_IS_SENSITIVE` on Android 13+ and auto-clear on a configurable timer (default 30s).
+   - **Optional Local Biometric Unlock:** Opt-in per vault in **Settings** using `BiometricPrompt` + `AndroidKeyStore` AES-GCM (100% on-device; zero Google Play Services or network access).
    - **Dedicated Folder Sync (Optional):** If you edit frequently offline on both phone and PC, pairing a local folder sync utility (such as *FolderSync*, *Autosync for Google Drive*, or *Syncthing*) with local file opening avoids stale cloud-provider caches.

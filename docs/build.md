@@ -161,9 +161,48 @@ podman build \
 
 ## Android Build & Private `adb install` Guide (Phase 3)
 
-The Android application (`android/`) wraps `pkg/mobile` via `gomobile bind`, carries **zero `android.permission.INTERNET`** in `AndroidManifest.xml`, signs with a local keystore generated on your own computer, and installs privately via `adb` without publishing to any store.
+The Android application (`android/`) wraps `pkg/mobile` via `gomobile bind`, carries **zero `android.permission.INTERNET`** in `AndroidManifest.xml`, signs with a persistent local keystore generated on your own computer, and installs privately via `adb` without publishing to any store or needing Google Play Console setup.
+
+### Building the Signed APK
+
+#### Option A: Container Build (Podman or Docker — Zero Host Android SDK/NDK Needed)
+```bash
+# Builds vault.aar via gomobile, runs Go + Android JVM unit tests, verifies zero INTERNET permission,
+# and signs dist/android/SimplePasswordManager.apk (default arm64-v8a; pass --abi all for universal)
+./scripts/build-android.sh --container
+
+# Or invoke build-docker.sh directly (exports to dist/docker/android/SimplePasswordManager.apk):
+./scripts/build-docker.sh --platform android
+```
+
+#### Option B: Native Host Build
+Requires Go 1.27+, `gomobile`/`gobind`, OpenJDK 17, Gradle 8.11+, Android SDK (API 35 + Build-Tools 35), and Android NDK:
+```bash
+./scripts/build-android.sh
+```
+
+> **Local Signing Keystore:** Both build modes store your persistent self-signed keystore and metadata at `~/.config/SimplePasswordManager/android-release.keystore` and `~/.config/SimplePasswordManager/android-keystore.env` (`chmod 600`, never committed to git or baked into container layers). Back up both files so future `adb install -r` updates preserve app data and SAF permissions cleanly.
+
+### Verifying Zero Network Permissions
+You can inspect the built APK directly:
+```bash
+aapt2 dump permissions dist/android/SimplePasswordManager.apk
+# Or: apkanalyzer manifest permissions dist/android/SimplePasswordManager.apk
+# Expected: android.permission.INTERNET is NOT listed.
+```
 
 ### Installing Privately via `adb` (Including Samsung Galaxy Devices)
+
+Use the helper script for USB or Wireless Debugging:
+```bash
+# USB Debugging (auto-detects single connected device and runs adb install -r)
+./scripts/install-android-adb.sh
+
+# Wireless Debugging (guided prompt: Connect IP:port -> Pairing popup IP:port + code)
+./scripts/install-android-adb.sh --wireless
+```
+
+> **WSL2 Note:** WSL2 does not expose Windows USB ports by default, so `adb devices` inside WSL2 will not see a USB-cabled phone without USB/IP forwarding. Either run `./scripts/install-android-adb.sh --wireless` over Wi-Fi from WSL2, or run `adb.exe install -r ...` from Windows PowerShell.
 
 #### Samsung One UI "Auto Blocker" Note (One UI 6.0 / 6.1.1 / 7 / 8+)
 Samsung enables **Auto Blocker** by default on modern Galaxy devices, which greys out *USB debugging* and blocks `adb install` commands while active. Because Auto Blocker only checks at **installation time** (not when running already-installed apps), follow these exact steps:
@@ -172,13 +211,10 @@ Samsung enables **Auto Blocker** by default on modern Galaxy devices, which grey
 2. Open **Settings -> Developer options** *(if hidden, go to Settings -> About phone -> Software information and tap **Build number** 7 times)*.
 3. Choose either connection method:
    - **USB Cable:** Toggle **USB debugging -> ON**, plug in your cable, and tap **Allow** on the RSA fingerprint prompt.
-   - **Wireless Debugging (Wi-Fi, no cable):** Toggle **Wireless debugging -> ON**, tap **Wireless debugging -> Pair device with pairing code**, then run on your computer:
+   - **Wireless Debugging (Wi-Fi, no cable):** Toggle **Wireless debugging -> ON**, tap the **Wireless debugging** text (not just the toggle) to note the main screen's **IP address & Port**, then tap **Pair device with pairing code** (keeping the popup open) and run:
      ```bash
-     adb pair <phone-ip>:<pairing-port>
-     adb connect <phone-ip>:<connect-port>
+     ./scripts/install-android-adb.sh --wireless
+     # Or non-interactively:
+     ./scripts/install-android-adb.sh --pair <phone-ip>:<pairing-port> --connect <phone-ip>:<connect-port>
      ```
-4. Install the built APK:
-   ```bash
-   adb install -r dist/android/SimplePasswordManager.apk
-   ```
-5. **Re-enable Auto Blocker immediately:** Go back to **Settings -> Security and privacy -> Auto Blocker** and turn it **ON**. Simple Password Manager will continue to launch, unlock vaults, and read/write via Google Drive SAF normally with Auto Blocker enabled.
+4. Once `adb install -r` completes, **harden your phone again immediately:** turn **USB debugging** / **Wireless debugging -> OFF**, and turn **Settings -> Security and privacy -> Auto Blocker -> ON**. Simple Password Manager will continue to launch, unlock vaults, and read/write via Google Drive SAF normally with Auto Blocker enabled.
