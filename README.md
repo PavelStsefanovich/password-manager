@@ -52,19 +52,32 @@ winget install GoLang.Go
 .\scripts\install-windows.ps1
 ```
 
+#### Android APK (Offline Compose + `gomobile` `.aar`)
+```bash
+# Build signed APK inside Podman/Docker (zero host Android SDK needed):
+./scripts/build-android.sh --container
+
+# Or build natively with Go + Android SDK/NDK + Gradle:
+./scripts/build-android.sh
+
+# Install privately over USB or Wireless ADB (see docs/build.md for Samsung Auto Blocker steps):
+./scripts/install-android-adb.sh
+```
+
 ---
 
 ### Option 2: Hermetic Container Builder (Docker or Podman — Zero Host Compilers)
 
-If you have **Docker** or **Podman** installed, you can build Linux, Windows, and macOS CLI binaries plus Linux and Windows Desktop GUIs inside a disposable container:
+If you have **Docker** or **Podman** installed, you can build Linux, Windows, and macOS CLI binaries, Linux and Windows Desktop GUIs, or the Android APK inside a disposable container:
 
 ```bash
-# Auto-detects Docker or Podman (exports to ./dist/docker/)
+# Auto-detects Docker or Podman (exports desktop + CLI targets to ./dist/docker/)
 ./scripts/build-docker.sh
 
 # Tip: build a single platform target quickly:
 ./scripts/build-docker.sh --platform windows
 ./scripts/build-docker.sh --platform linux
+./scripts/build-docker.sh --platform android
 ```
 
 *(Note: Native macOS `.app` GUI bundles require Apple's Cocoa/WKWebView SDK and must be built on macOS via `./scripts/build-macos.sh`.)*

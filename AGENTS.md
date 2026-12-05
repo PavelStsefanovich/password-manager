@@ -2,7 +2,7 @@
 
 ## Project Summary
 
-**Simple Password Manager** is a strictly offline, zero-trust, single-file password manager written in Go (with Wails v2 OS WebView + strict CSP for Desktop GUI and a thin Kotlin/Jetpack Compose wrapper via `gomobile` planned for Phase 3 Android).
+**Simple Password Manager** is a strictly offline, zero-trust, single-file password manager written in Go (with Wails v2 OS WebView + strict CSP for Desktop GUI and a Kotlin/Jetpack Compose Android app via `gomobile`).
 
 ## Git & Workflow Rules (CRITICAL)
 
@@ -14,6 +14,7 @@
 ## Repository Layout
 
 ```text
+android/          Kotlin + Jetpack Compose Android app (wraps pkg/mobile via gomobile vault.aar)
 cmd/
   spm/            Unified entrypoint (Linux/macOS: 0 args -> GUI, >=1 args -> CLI; Windows: GUI)
   spm-cli/        Pure-Go static CLI entrypoint (CGO_ENABLED=0; builds spm.exe on Windows)
@@ -86,12 +87,12 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags desktop,production -trimp
 
 ---
 
-## Phase 3 Android Implementation Checklist
+## Phase 3 Android Architecture & Invariants
 
-When implementing Phase 3 (`android/`):
-- Bind `pkg/mobile` via `gomobile bind -target=android -androidapi 26 -o android/app/libs/vault.aar ./pkg/mobile`.
-- Omit `android.permission.INTERNET` completely and verify the compiled APK with `apkanalyzer manifest permissions` / `aapt dump permissions`.
-- Support opening/saving `.spmv` vaults via both Android **Storage Access Framework (SAF)** (`ACTION_OPEN_DOCUMENT` / `ACTION_CREATE_DOCUMENT` with `takePersistableUriPermission` for Google Drive) and local files.
-- Default every unlocked Android session to **Read-Only mode** with an explicit *"Enable Editing"* toggle, and invoke `Session.CheckConflictJSON` before writing changes.
-- Enable `WindowManager.LayoutParams.FLAG_SECURE`, Android 13+ `ClipDescription.EXTRA_IS_SENSITIVE` clipboard masking + auto-clear timer, and background/inactivity auto-lock.
-- Provide `scripts/build-android.sh` (using a user-local keystore, never committed to git), extend `Dockerfile.build` with an optional Android stage, and provide `scripts/install-android-adb.sh` supporting USB & Wireless Debugging (with Samsung Auto Blocker instructions).
+The Android app (`android/`) satisfies these invariants:
+- Binds `pkg/mobile` via `gomobile bind -target=android/arm64 -androidapi 26 -javapkg="com.pavelstsefanovich.spm" -o android/app/libs/vault.aar ./pkg/mobile` (or multi-ABI with `--abi all`) without mutating root `go.mod`.
+- Omits `android.permission.INTERNET` (`tools:node="remove"` in `AndroidManifest.xml`) and enforces this at build time with `aapt2 dump permissions`.
+- Supports opening/saving `.spmv` vaults via both Android **Storage Access Framework (SAF)** (`ACTION_OPEN_DOCUMENT` / `ACTION_CREATE_DOCUMENT` with `takePersistableUriPermission` and truncated writes) and local app-private files.
+- Defaults every unlocked Android session to **Read-Only mode** (automatically unlocking only during Add, Edit inside View Secret, or Change Master Password and re-locking immediately on save/cancel/back), invoking `Session.CheckConflictJSON` before mutating or writing changes.
+- Enables `WindowManager.LayoutParams.FLAG_SECURE`, Android 13+ `ClipDescription.EXTRA_IS_SENSITIVE` clipboard masking + auto-clear timer, background/inactivity auto-lock, and optional 100% local `BiometricPrompt` + `AndroidKeyStore` unlock.
+- Built via `scripts/build-android.sh` or `scripts/build-docker.sh --platform android` (signing with secret-mounted local keystore `~/.config/SimplePasswordManager/android-release.keystore`, never committed to git or baked into image layers) and installed via `scripts/install-android-adb.sh` (USB & Wireless Debugging + Samsung Auto Blocker instructions).

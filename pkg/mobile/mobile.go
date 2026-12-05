@@ -4,8 +4,12 @@
 package mobile
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math/big"
+	"time"
 
 	"github.com/PavelStsefanovich/password-manager/pkg/vault"
 )
@@ -31,6 +35,15 @@ type conflictResponse struct {
 	RemoteUpdated  string `json:"remote_updated,omitempty"`
 	DetailsKnown   bool   `json:"details_known,omitempty"`
 	Message        string `json:"message,omitempty"`
+}
+
+type secretSummary struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	Identity  string `json:"identity"`
+	URL       string `json:"url"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
 }
 
 // NewVault creates a new in-memory .spmv session protected by password.
@@ -128,6 +141,31 @@ func (s *Session) ListSecretsJSON(query string) (string, error) {
 	}
 	list := s.v.ListSecrets(query)
 	b, err := json.Marshal(list)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+// ListSecretSummariesJSON returns sorted, filtered non-sensitive secret summaries
+// (omitting plaintext secret and notes) as a JSON array string.
+func (s *Session) ListSecretSummariesJSON(query string) (string, error) {
+	if s == nil || s.v == nil {
+		return "", errClosedSession
+	}
+	list := s.v.ListSecrets(query)
+	out := make([]secretSummary, 0, len(list))
+	for _, item := range list {
+		out = append(out, secretSummary{
+			ID:        item.ID,
+			Name:      item.Name,
+			Identity:  item.Identity,
+			URL:       item.URL,
+			CreatedAt: item.CreatedAt.UTC().Format(time.RFC3339),
+			UpdatedAt: item.UpdatedAt.UTC().Format(time.RFC3339),
+		})
+	}
+	b, err := json.Marshal(out)
 	if err != nil {
 		return "", err
 	}
@@ -246,4 +284,83 @@ func (s *Session) Close() {
 		s.v.Close()
 		s.v = nil
 	}
+}
+
+const (
+	pwLower   = "abcdefghijklmnopqrstuvwxyz"
+	pwUpper   = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	pwDigits  = "0123456789"
+	pwSymbols = "!@#$%^&*()-_=+[]{}|;:,.<>?"
+)
+
+// GeneratePassword produces a cryptographically random password using crypto/rand
+// with unbiased sampling and guaranteed inclusion of every enabled character class.
+func GeneratePassword(length int, includeLower, includeUpper, includeDigits, includeSymbols bool) (string, error) {
+	if length < 8 || length > 128 {
+		return "", fmt.Errorf("password length %d out of allowed range [8, 128]", length)
+	}
+
+	var classes []string
+	var pool string
+	if includeLower {
+		classes = append(classes, pwLower)
+		pool += pwLower
+	}
+	if includeUpper {
+		classes = append(classes, pwUpper)
+		pool += pwUpper
+	}
+	if includeDigits {
+		classes = append(classes, pwDigits)
+		pool += pwDigits
+	}
+	if includeSymbols {
+		classes = append(classes, pwSymbols)
+		pool += pwSymbols
+	}
+
+	if len(classes) == 0 {
+		return "", errors.New("at least one character class must be enabled")
+	}
+	if length < len(classes) {
+		return "", fmt.Errorf("password length %d must be at least %d to include all enabled character classes", length, len(classes))
+	}
+
+	buf := make([]byte, length)
+	defer clear(buf)
+
+	for i, cls := range classes {
+		idx, err := randIndex(len(cls))
+		if err != nil {
+			return "", err
+		}
+		buf[i] = cls[idx]
+	}
+
+	for i := len(classes); i < length; i++ {
+		idx, err := randIndex(len(pool))
+		if err != nil {
+			return "", err
+		}
+		buf[i] = pool[idx]
+	}
+
+	// Fisher-Yates shuffle using crypto/rand so guaranteed characters are uniformly positioned.
+	for i := len(buf) - 1; i > 0; i-- {
+		j, err := randIndex(i + 1)
+		if err != nil {
+			return "", err
+		}
+		buf[i], buf[j] = buf[j], buf[i]
+	}
+
+	return string(buf), nil
+}
+
+func randIndex(limit int) (int, error) {
+	n, err := rand.Int(rand.Reader, big.NewInt(int64(limit)))
+	if err != nil {
+		return 0, err
+	}
+	return int(n.Int64()), nil
 }

@@ -23,7 +23,7 @@ flowchart TD
 
     CLI["internal/cli + cmd/spm-cli\nStatic pure-Go CLI (CGO_ENABLED=0)"]
     GUI["internal/gui + cmd/spm\nWails v2 (OS WebView) + Strict CSP + 5m ActivityMonitor"]
-    Android["android/ (Phase 3)\nKotlin + Jetpack Compose + SAF + FLAG_SECURE"]
+    Android["android/\nKotlin + Jetpack Compose + SAF + FLAG_SECURE"]
 
     CLI --> Vault
     CLI --> Legacy
@@ -38,7 +38,8 @@ flowchart TD
 ### Package Boundaries
 - `pkg/vault`: Core `.spmv` format, `Argon2id` key derivation, `XChaCha20-Poly1305` AEAD, CRUD operations, Read-Only state enforcement, and SHA-256/revision conflict detection.
 - `pkg/vault/legacy`: Self-contained, pure-Go read-only SQLite 3 table B-tree parser and `PBKDF2-HMAC-SHA256` + `Fernet` (`AES-128-CBC` + `HMAC-SHA256`) decryptor for migrating v1.x `.db` vaults without requiring `cgo` or external SQLite libraries.
-- `pkg/mobile`: `gomobile`-strict wrapper around `pkg/vault` using only `gomobile`-supported primitive/slice types (`bool`, `int`, `int64`, `string`, `[]byte`, `error`) so `gomobile bind -target=android ./pkg/mobile` generates `vault.aar` in Phase 3 without touching core packages.
+- `pkg/mobile`: `gomobile`-strict wrapper around `pkg/vault` using only `gomobile`-supported primitive/slice types (`bool`, `int`, `int64`, `string`, `[]byte`, `error`) so `gomobile bind` generates `android/app/libs/vault.aar` without touching core packages.
+- `android/`: Kotlin + Jetpack Compose Material 3 Android app wrapping `vault.aar`, enforcing zero `INTERNET` permission in `AndroidManifest.xml`, `FLAG_SECURE`, SAF (`content://`) + local app-private `.spmv` storage, automatic scoped Read-Only mode with pre-mutation sync conflict guard, local `BiometricPrompt` + `AndroidKeyStore` unlock, and configurable background/inactivity auto-lock + `EXTRA_IS_SENSITIVE` clipboard auto-clear.
 - `internal/config`: Per-OS configuration storage (`~/.config/SimplePasswordManager/config.json` on Linux, `~/Library/Application Support/SimplePasswordManager/config.json` on macOS, `%LOCALAPPDATA%\SimplePasswordManager\config.json` on Windows).
 - `internal/cli`: Terminal subcommand router (`init`, `list`, `get`, `add`, `edit`, `rm`, `info`, `passwd`, `import-sqlite`) using `golang.org/x/term` for masked password input.
 - `internal/gui`: Wails v2 Desktop UI backend, strict CSP `AssetServer` middleware, zero-npm embedded HTML/CSS/JS frontend (`internal/gui/frontend/`), and background inactivity monitor.

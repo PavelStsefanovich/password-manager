@@ -170,3 +170,137 @@ RUN rmdir --ignore-fail-on-non-empty /out/linux /out/windows /out/macos && \
 # Final scratch export stage: contains ONLY compiled artifacts & install helpers.
 FROM scratch AS export
 COPY --from=builder /out/ /
+
+# ==============================================================================
+# Android Phase 3 Hermetic Build Stages (--target export-android)
+# ==============================================================================
+FROM ${GO_IMAGE} AS android-base
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    ANDROID_HOME=/opt/android-sdk \
+    ANDROID_SDK_ROOT=/opt/android-sdk \
+    ANDROID_NDK_HOME=/opt/android-sdk/ndk/27.2.12479018 \
+    GRADLE_HOME=/opt/gradle \
+    GRADLE_USER_HOME=/opt/gradle-cache \
+    JAVA_HOME=/opt/java17 \
+    PATH="/opt/java17/bin:/opt/gradle/bin:/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/opt/android-sdk/build-tools/35.0.0:/go/bin:${PATH}"
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    gcc \
+    libc6-dev \
+    openjdk-17-jdk-headless \
+    unzip \
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -s /usr/lib/jvm/java-17-openjdk-* /opt/java17
+
+ARG ANDROID_CMDLINE_TOOLS_URL=https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+ARG GRADLE_VERSION=8.11.1
+
+RUN mkdir -p /opt/android-sdk/cmdline-tools /tmp/clt && \
+    curl -fsSL "${ANDROID_CMDLINE_TOOLS_URL}" -o /tmp/clt/tools.zip && \
+    unzip -q /tmp/clt/tools.zip -d /tmp/clt && \
+    mv /tmp/clt/cmdline-tools /opt/android-sdk/cmdline-tools/latest && \
+    rm -rf /tmp/clt && \
+    yes | sdkmanager --licenses >/dev/null && \
+    sdkmanager \
+        "platform-tools" \
+        "platforms;android-35" \
+        "build-tools;35.0.0" \
+        "ndk;27.2.12479018"
+
+RUN curl -fsSL "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o /tmp/gradle.zip && \
+    unzip -q /tmp/gradle.zip -d /opt && \
+    mv "/opt/gradle-${GRADLE_VERSION}" /opt/gradle && \
+    rm -f /tmp/gradle.zip
+
+RUN GOFLAGS="" go install golang.org/x/mobile/cmd/gomobile@latest golang.org/x/mobile/cmd/gobind@latest && \
+    gomobile init
+
+WORKDIR /src
+
+# Cache Go modules for core + mobile checks.
+COPY go.mod go.sum ./
+RUN GOFLAGS="-mod=readonly" go mod download && GOFLAGS="-mod=readonly" go mod verify
+
+FROM android-base AS android-builder
+
+ARG ANDROID_ABI=arm64
+
+COPY cmd ./cmd
+COPY internal ./internal
+COPY pkg ./pkg
+COPY packaging ./packaging
+COPY android ./android
+COPY README.md LICENSE ./
+
+# 1. Verify zero network imports in core vault, mobile facade, and pure-Go CLI.
+RUN GOFLAGS="-mod=readonly" bash -c ' \
+    DEPS="$(go list -deps ./pkg/vault/... ./pkg/mobile/... ./internal/cli/... ./cmd/spm-cli)"; \
+    if echo "${DEPS}" | grep -Eq "^(net|net/http)$"; then \
+        echo "SECURITY ERROR: prohibited network package detected!" >&2; exit 1; \
+    fi'
+
+# 2. Run Go unit, migration, mobile, and WebView security tests.
+RUN GOFLAGS="-mod=readonly" go test -v ./pkg/... ./internal/config/... ./internal/cli/... && \
+    CGO_ENABLED=0 GOFLAGS="-mod=readonly" go test -v ./internal/gui/...
+
+# 3. Compile pkg/mobile into android/app/libs/vault.aar using an isolated gomobile staging dir
+# so root go.mod/go.sum stay untouched.
+RUN rm -rf /tmp/spm-gomobile && mkdir -p /tmp/spm-gomobile && \
+    cp /src/go.mod /src/go.sum /tmp/spm-gomobile/ && \
+    cp -r /src/pkg /tmp/spm-gomobile/pkg && \
+    cd /tmp/spm-gomobile && \
+    GOFLAGS="" go get golang.org/x/mobile/bind@latest && \
+    if [ "${ANDROID_ABI}" = "all" ]; then \
+        GOMOBILE_TARGET="android/arm64,android/arm,android/amd64"; \
+    else \
+        GOMOBILE_TARGET="android/arm64"; \
+    fi && \
+    echo "==> Building vault.aar (${GOMOBILE_TARGET})..." && \
+    GOFLAGS="" gomobile bind \
+        -target="${GOMOBILE_TARGET}" \
+        -androidapi 26 \
+        -ldflags="-s -w" \
+        -javapkg="com.pavelstsefanovich.spm" \
+        -o /src/android/app/libs/vault.aar \
+        ./pkg/mobile && \
+    rm -rf /tmp/spm-gomobile
+
+# 4. Run Android JVM unit tests and build unsigned release APK.
+RUN cd /src/android && \
+    gradle --no-daemon -PspmAbi="${ANDROID_ABI}" testReleaseUnitTest assembleRelease
+
+# 5. Automated offline manifest gate: fail immediately if INTERNET permission is present.
+RUN UNSIGNED_APK="/src/android/app/build/outputs/apk/release/app-release-unsigned.apk" && \
+    PERMS="$(/opt/android-sdk/build-tools/35.0.0/aapt2 dump permissions "${UNSIGNED_APK}")" && \
+    echo "${PERMS}" && \
+    if echo "${PERMS}" | grep -q "android.permission.INTERNET"; then \
+        echo "SECURITY ERROR: android.permission.INTERNET detected in APK!" >&2; exit 1; \
+    fi
+
+# 6. Align and sign release APK using secret-mounted user keystore (never persisted in image layers).
+RUN --mount=type=secret,id=android_keystore,target=/run/secrets/android-release.keystore \
+    --mount=type=secret,id=android_keystore_props,target=/run/secrets/android-keystore.env \
+    set -eu && \
+    mkdir -p /out/android && \
+    UNSIGNED_APK="/src/android/app/build/outputs/apk/release/app-release-unsigned.apk" && \
+    ALIGNED_APK="/tmp/app-release-aligned.apk" && \
+    SIGNED_APK="/out/android/SimplePasswordManager.apk" && \
+    . /run/secrets/android-keystore.env && \
+    /opt/android-sdk/build-tools/35.0.0/zipalign -p -f 4 "${UNSIGNED_APK}" "${ALIGNED_APK}" && \
+    /opt/android-sdk/build-tools/35.0.0/apksigner sign \
+        --ks /run/secrets/android-release.keystore \
+        --ks-key-alias "${KEY_ALIAS}" \
+        --ks-pass "pass:${STORE_PASS}" \
+        --key-pass "pass:${KEY_PASS}" \
+        --out "${SIGNED_APK}" \
+        "${ALIGNED_APK}" && \
+    /opt/android-sdk/build-tools/35.0.0/apksigner verify --verbose "${SIGNED_APK}" && \
+    rm -f "${ALIGNED_APK}" && \
+    cd /out && \
+    sha256sum android/SimplePasswordManager.apk > SHA256SUMS.txt
+
+FROM scratch AS export-android
+COPY --from=android-builder /out/ /
