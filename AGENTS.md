@@ -6,7 +6,7 @@
 
 ## Git & Workflow Rules (CRITICAL)
 
-1. **Active Feature Branch:** All v2 work happens on local branch `v2-go+android`.
+1. **Active Branch:** All v2 work happens on local branch `v2` or feature branches created off that branch - ask the user whether to create feature branch.
 2. **NEVER Run `git push`:** Remote GitHub access is protected by hardware YubiKey authentication, and the repository owner reviews all commits locally before pushing. Never execute `git push` or modify remote refs unless explicitly instructed.
 
 ---
