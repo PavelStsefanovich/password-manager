@@ -59,12 +59,25 @@
     return true;
   }
 
+  async function setVaultReadOnly(readOnly) {
+    if (!state.vault || !state.vault.open) return;
+    if (state.vault.read_only === readOnly) return;
+    try {
+      state.vault = await api().SetReadOnly(readOnly);
+    } catch (err) {
+      setStatus(`Failed to update vault mode: ${err}`);
+    }
+  }
+
   function closeAllModals() {
     document.querySelectorAll(".modal-backdrop").forEach((m) => {
       if (m.id !== "inactivityModal") {
         m.classList.add("hidden");
       }
     });
+    if (state.vault && state.vault.open && !state.vault.read_only) {
+      setVaultReadOnly(true);
+    }
     focusSearch();
   }
 
@@ -111,11 +124,10 @@
 
   function updateControls() {
     const hasVault = !!(state.vault && state.vault.open);
-    const editable = hasVault && !state.vault.read_only;
 
-    $("btnAdd").disabled = !editable;
+    $("btnAdd").disabled = !hasVault;
 
-    $("menuChangePassword").disabled = !editable;
+    $("menuChangePassword").disabled = !hasVault;
     $("menuLockVault").disabled = !hasVault;
     $("menuDeleteVault").disabled = !hasVault;
 
@@ -242,7 +254,6 @@
     $("tabOpenVault").classList.toggle("active", !isCreate);
     $("tabCreateVault").classList.toggle("active", isCreate);
     $("vaultConfirmGroup").classList.toggle("hidden", !isCreate);
-    $("vaultReadOnlyGroup").classList.toggle("hidden", isCreate);
     $("btnVaultModalSubmit").textContent = isCreate ? "Create Vault" : "Unlock";
 
     if (!isCreate && state.bootstrap && state.bootstrap.last_vault_exists) {
@@ -251,7 +262,6 @@
       $("vaultPathInput").value = "";
     }
 
-    $("vaultOpenReadOnly").checked = false;
     $("vaultPasswordInput").value = "";
     $("vaultConfirmInput").value = "";
     showError("vaultModalError", "");
@@ -286,9 +296,10 @@
       let snap;
       if (isCreate) {
         snap = await api().CreateVault(path, pw);
+        snap = await api().SetReadOnly(true);
         setStatus("New vault created");
       } else {
-        snap = await api().OpenVault(path, pw, $("vaultOpenReadOnly").checked);
+        snap = await api().OpenVault(path, pw, true);
         setStatus("Vault unlocked");
       }
       state.vault = snap;
@@ -313,7 +324,7 @@
     state.currentSecret = detail || null;
     const isView = mode === "view";
     const isEdit = mode === "edit";
-    const editable = !!(state.vault && state.vault.open && !state.vault.read_only);
+    const hasVault = !!(state.vault && state.vault.open);
 
     $("secretModalTitle").textContent = isView ? "View Secret" : isEdit ? "Edit Secret" : "Add Secret";
     $("secretModalMeta").textContent = detail && detail.updated_at ? `Updated ${formatTimestamp(detail.updated_at)}` : "";
@@ -336,10 +347,10 @@
     $("btnSecretModalSave").classList.toggle("hidden", isView);
     $("btnSecretModalCancel").textContent = isView ? "Close" : "Cancel";
 
-    // Edit icon appears ONLY in View Mode (when vault is editable);
+    // Edit icon appears ONLY in View Mode (temporarily unlocks edits when clicked);
     // Delete icon appears ONLY in Edit Mode (never in View Mode or Add Mode).
-    $("btnSwitchToEdit").classList.toggle("hidden", !(isView && editable));
-    $("btnDeleteSecretInModal").classList.toggle("hidden", !(isEdit && editable));
+    $("btnSwitchToEdit").classList.toggle("hidden", !(isView && hasVault));
+    $("btnDeleteSecretInModal").classList.toggle("hidden", !(isEdit && hasVault));
 
     $("secretCopyFeedback").classList.add("hidden");
     showError("secretModalError", "");
@@ -384,6 +395,7 @@
       if (outcome.secret_id) {
         state.selectedId = outcome.secret_id;
       }
+      await setVaultReadOnly(true);
       closeAllModals();
       setStatus(isEdit ? "Secret updated" : "Secret added");
       await refreshSecrets();
@@ -428,7 +440,7 @@
     const pw = $("importPwInput").value;
     try {
       const res = await api().ImportLegacySQLite(src, dst, pw);
-      state.vault = res.vault;
+      state.vault = await api().SetReadOnly(true);
       state.selectedId = null;
       $("importPwInput").value = "";
       closeAllModals();
@@ -469,6 +481,7 @@
       state.vault = outcome.vault;
       $("newPwInput").value = "";
       $("confirmPwInput").value = "";
+      await setVaultReadOnly(true);
       closeAllModals();
       setStatus("Master password updated");
       updateControls();
@@ -497,6 +510,7 @@
       state.vault = outcome.vault;
       state.currentSecret = null;
       state.selectedId = null;
+      await setVaultReadOnly(true);
       closeAllModals();
       setStatus("Secret deleted");
       await refreshSecrets();
@@ -610,7 +624,10 @@
     $("menuOpenVault").addEventListener("click", () => openVaultModal("open"));
     $("menuNewVault").addEventListener("click", () => openVaultModal("create"));
     $("menuImportSQLite").addEventListener("click", openImportModal);
-    $("menuChangePassword").addEventListener("click", openPasswdModal);
+    $("menuChangePassword").addEventListener("click", async () => {
+      await setVaultReadOnly(false);
+      openPasswdModal();
+    });
     $("menuLockVault").addEventListener("click", async () => {
       await api().LockVault();
       state.vault = null;
@@ -644,7 +661,10 @@
     $("btnAboutClose").addEventListener("click", closeAllModals);
 
     // Main Toolbar
-    $("btnAdd").addEventListener("click", () => configureSecretModal("add", null));
+    $("btnAdd").addEventListener("click", async () => {
+      await setVaultReadOnly(false);
+      configureSecretModal("add", null);
+    });
 
     // Search & Sorting
     $("searchInput").addEventListener("input", () => {
@@ -712,8 +732,9 @@
       $("iconEyeShow").classList.toggle("hidden", show);
       $("iconEyeHide").classList.toggle("hidden", !show);
     });
-    $("btnSwitchToEdit").addEventListener("click", () => {
+    $("btnSwitchToEdit").addEventListener("click", async () => {
       if (state.currentSecret) {
+        await setVaultReadOnly(false);
         configureSecretModal("edit", state.currentSecret);
       }
     });

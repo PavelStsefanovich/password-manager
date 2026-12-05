@@ -7,7 +7,7 @@
 2. On first launch, the **Open / Create New Vault** modal lets you switch between **Open** and **Create New** tabs. Choose **Create New**, browse to a location for your `.spmv` vault file (for example, inside your synced Google Drive or OneDrive folder), and set a strong Master Password.
 3. On subsequent launches, the **Open Vault** modal automatically pre-fills your most recently used vault path.
    - You can switch between multiple `.spmv` vaults, lock the current vault (**Vault -> Lock Vault**), or create new vaults anytime from the top **Vault** menu.
-   - Check **Open in Read-Only mode** whenever you only intend to view/copy credentials without making changes.
+   - **Automatic Read-Only Protection:** Every vault stays in **Read-Only mode by default** while browsing, searching, or viewing/copying secrets. Writes are unlocked automatically only when you click **`(+)` Add**, the **pencil (Edit)** icon inside View Secret, or **Change Master Password...**, and the vault returns to Read-Only immediately once saved or cancelled.
 
 ### Managing Secrets
 - **Instant Search & Sort:** The **Search** bar receives focus automatically as soon as you unlock or create a vault (or press `Ctrl+F` / `Cmd+F` anytime) so you can start typing immediately to filter across `Name`, `Identity`, and `URL` (press `Enter` to open View Secret when narrowed down to a single match). Click any column header (`Name`, `Identity`, `URL`, `Updated`) to toggle ascending `↑` / descending `↓` sort order.
@@ -116,9 +116,12 @@ After verifying your new `.spmv` vault opens and lists all secrets, securely del
 
 Because Simple Password Manager never connects to cloud APIs itself, keep these practices in mind when sharing a `.spmv` file across desktop and mobile:
 
-1. **Keep Read-Only Mode On When Viewing:** Especially on mobile (where Phase 3 defaults to **Read-Only**), leave Read-Only active unless you are actively adding or editing a credential. This eliminates accidental writes from cached cloud streams.
+1. **Automatic Read-Only at Rest:** The Desktop GUI automatically keeps vaults in **Read-Only** mode unless you are actively in an Add, Edit, Delete, or Change Master Password dialog—guaranteeing viewing/copying never modifies the file or triggers sync uploads. On mobile (Phase 3), sessions also default to **Read-Only** behind an explicit *"Enable Editing"* toggle.
 2. **Let Sync Clients Settle:** Wait a few seconds after saving on Desktop so Google Drive Desktop finishes uploading before unlocking and editing on another device.
-3. **Built-In Conflict Detection:** Every save increments the vault's internal `revision` counter. If a background sync updates the `.spmv` file while you have it unlocked, Simple Password Manager detects the digest/revision mismatch (`Sync Conflict Detected`) and warns you before overwriting.
-4. **Android Google Drive Options (Phase 3):**
+3. **Built-In Conflict Detection:** Every write increments the vault's internal `revision` counter. If a background sync updates the `.spmv` file while you have it unlocked, Simple Password Manager detects the digest/revision mismatch (`Sync Conflict Detected`) and warns you before overwriting.
+4. **CLI & Sync Behavior:**
+   - **Read commands (`list`, `get`, `info`):** Open the `.spmv` file strictly read-only in memory with zero disk writes or timestamp changes, so sync clients never re-upload the vault.
+   - **Write commands (`add`, `edit`, `rm`, `passwd`):** Check the baseline SHA-256 digest for external changes (`ErrVaultModifiedExternally`), increment `revision`, and perform a single atomic `.tmp` + `fsync` + rename write so sync clients upload one clean version. If the Desktop GUI was already left open while you edited via CLI, saving from the GUI detects the newer on-disk revision and prompts before overwriting.
+5. **Android Google Drive Options (Phase 3):**
    - **Direct SAF Picker:** Open the `.spmv` file directly from the Google Drive provider in Android's system file picker (convenient for primarily Read-Only mobile lookup and occasional edits).
    - **Dedicated Folder Sync (Optional):** If you edit frequently offline on both phone and PC, pairing a local folder sync utility (such as *FolderSync*, *Autosync for Google Drive*, or *Syncthing*) with local file opening avoids stale cloud-provider caches.

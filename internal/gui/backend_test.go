@@ -216,6 +216,29 @@ func TestBackendEndToEndLifecycle(t *testing.T) {
 		t.Fatalf("new password failed: %v", err)
 	}
 
+	// Default-ReadOnly + temporary edit toggle workflow
+	roOpenSnap, err := b.OpenVault(vPath, "MasterPass!2", true)
+	if err != nil || !roOpenSnap.ReadOnly {
+		t.Fatalf("expected OpenVault(..., true) to start ReadOnly; snap=%+v err=%v", roOpenSnap, err)
+	}
+	if _, err := b.AddSecret(SecretInput{Name: "BlockedDefaultRO", Secret: "x"}, false); err == nil {
+		t.Fatal("expected AddSecret to be rejected while default ReadOnly is active")
+	}
+	rwSnap, err := b.SetReadOnly(false)
+	if err != nil || rwSnap.ReadOnly {
+		t.Fatalf("SetReadOnly(false) failed: snap=%+v err=%v", rwSnap, err)
+	}
+	if res, err := b.AddSecret(SecretInput{Name: "AllowedTempEdit", Secret: "ok"}, false); err != nil || !res.Saved {
+		t.Fatalf("expected AddSecret to succeed after SetReadOnly(false); res=%+v err=%v", res, err)
+	}
+	roBackSnap, err := b.SetReadOnly(true)
+	if err != nil || !roBackSnap.ReadOnly {
+		t.Fatalf("SetReadOnly(true) failed: snap=%+v err=%v", roBackSnap, err)
+	}
+	if _, err := b.AddSecret(SecretInput{Name: "BlockedAgain", Secret: "x"}, false); err == nil {
+		t.Fatal("expected AddSecret to be rejected after returning to ReadOnly")
+	}
+
 	// Theme & Settings persistence
 	appliedTheme, err := b.SetTheme("dark")
 	if err != nil || appliedTheme != config.ThemeDark {
