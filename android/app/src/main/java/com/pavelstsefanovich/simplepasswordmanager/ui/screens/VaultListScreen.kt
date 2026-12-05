@@ -210,8 +210,16 @@ fun VaultListScreen(
             OutlinedTextField(
                 value = state.searchQuery,
                 onValueChange = onSearchChange,
-                placeholder = { Text("Search by name, identity, or URL...") },
+                placeholder = {
+                    Text(
+                        text = "Search secrets...",
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 singleLine = true,
+                maxLines = 1,
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 trailingIcon = {
                     if (state.searchQuery.isNotEmpty()) {

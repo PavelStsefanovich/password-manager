@@ -171,6 +171,7 @@ class VaultViewModel(
     }
 
     fun openSettings() {
+        if (activeSession == null) return
         val current = _uiState.value.screen
         if (current != AppScreen.SETTINGS) {
             _uiState.update {
@@ -195,10 +196,7 @@ class VaultViewModel(
     fun updateSettings(newSettings: AppSettings) {
         prefs.saveSettings(newSettings)
         _uiState.update {
-            it.copy(
-                settings = newSettings,
-                statusMessage = "Settings saved",
-            )
+            it.copy(settings = newSettings)
         }
     }
 
@@ -206,10 +204,7 @@ class VaultViewModel(
         val updated = _uiState.value.settings.copy(themeMode = mode)
         prefs.saveSettings(updated)
         _uiState.update {
-            it.copy(
-                settings = updated,
-                statusMessage = "Theme: ${mode.name.lowercase().replaceFirstChar { c -> c.uppercase() }}",
-            )
+            it.copy(settings = updated)
         }
     }
 
@@ -255,7 +250,6 @@ class VaultViewModel(
                         isBusy = false,
                         errorMessage = null,
                         biometricEnrolled = biometricCleaner.isBiometricEnrolled(ref.storageKey),
-                        statusMessage = "Vault unlocked",
                     )
                 }
             } catch (t: Throwable) {
@@ -357,7 +351,7 @@ class VaultViewModel(
         _uiState.update {
             it.copy(
                 biometricEnrolled = enrolled,
-                statusMessage = message ?: if (enrolled) "Biometric unlock enabled" else "Biometric unlock disabled",
+                statusMessage = message,
             )
         }
     }
@@ -718,12 +712,6 @@ class VaultViewModel(
             isSensitive = isSensitive,
             clearAfterSeconds = clearSec,
         )
-        val msg = if (isSensitive) {
-            "$label copied (clears in ${clearSec}s)"
-        } else {
-            "$label copied"
-        }
-        _uiState.update { it.copy(statusMessage = msg) }
     }
 
     fun forgetOrDeleteSelectedVault(confirmWord: String) {
@@ -757,7 +745,7 @@ class VaultViewModel(
         }
     }
 
-    fun lockVault(reason: String = "Vault locked") {
+    fun lockVault(reason: String? = null) {
         lockVaultInternal(status = reason, error = null)
     }
 

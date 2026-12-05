@@ -19,14 +19,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Brightness4
-import androidx.compose.material.icons.outlined.BrightnessAuto
-import androidx.compose.material.icons.outlined.BrightnessHigh
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -63,7 +59,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pavelstsefanovich.simplepasswordmanager.R
-import com.pavelstsefanovich.simplepasswordmanager.model.ThemeMode
 import com.pavelstsefanovich.simplepasswordmanager.model.VaultRef
 import com.pavelstsefanovich.simplepasswordmanager.model.VaultSourceType
 import com.pavelstsefanovich.simplepasswordmanager.ui.VaultUiState
@@ -79,13 +74,10 @@ fun UnlockScreen(
     onOpenLocalVaults: () -> Unit,
     onOpenCreateVault: () -> Unit,
     onSelectRecent: (VaultRef) -> Unit,
-    onCycleTheme: (ThemeMode) -> Unit,
-    onOpenSettings: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
     var password by remember(state.selectedVault?.storageKey) { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
-    var showThemeMenu by remember { mutableStateOf(false) }
     var showRecentsMenu by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -109,43 +101,6 @@ fun UnlockScreen(
                     }
                 },
                 actions = {
-                    Box {
-                        IconButton(onClick = { showThemeMenu = true }) {
-                            Icon(
-                                imageVector = when (state.settings.themeMode) {
-                                    ThemeMode.SYSTEM -> Icons.Outlined.BrightnessAuto
-                                    ThemeMode.LIGHT -> Icons.Outlined.BrightnessHigh
-                                    ThemeMode.DARK -> Icons.Outlined.Brightness4
-                                },
-                                contentDescription = "Theme",
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showThemeMenu,
-                            onDismissRequest = { showThemeMenu = false },
-                        ) {
-                            ThemeMode.entries.forEach { mode ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            when (mode) {
-                                                ThemeMode.SYSTEM -> "System"
-                                                ThemeMode.LIGHT -> "Light"
-                                                ThemeMode.DARK -> "Dark"
-                                            }
-                                        )
-                                    },
-                                    onClick = {
-                                        showThemeMenu = false
-                                        onCycleTheme(mode)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "Settings")
-                    }
                     IconButton(onClick = onOpenAbout) {
                         Icon(Icons.Outlined.Info, contentDescription = "About")
                     }

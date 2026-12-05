@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -105,7 +108,7 @@ class MainActivity : FragmentActivity() {
             isUnlocked = { viewModel.isVaultUnlocked() },
             foregroundTimeoutSecProvider = { viewModel.currentSettings().foregroundTimeoutSec },
             backgroundGraceSecProvider = { viewModel.currentSettings().backgroundGraceSec },
-            onAutoLock = { viewModel.lockVault("Vault locked automatically") },
+            onAutoLock = { viewModel.lockVault() },
         )
         ProcessLifecycleOwner.get().lifecycle.addObserver(autoLockController)
         autoLockController.startMonitoring()
@@ -118,8 +121,20 @@ class MainActivity : FragmentActivity() {
             LaunchedEffect(state.statusMessage) {
                 val msg = state.statusMessage
                 if (msg != null) {
-                    snackbarHostState.showSnackbar(msg)
-                    viewModel.clearStatus()
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    val dismissJob = launch {
+                        delay(2000L)
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                    }
+                    try {
+                        snackbarHostState.showSnackbar(
+                            message = msg,
+                            duration = SnackbarDuration.Short,
+                        )
+                    } finally {
+                        dismissJob.cancel()
+                        viewModel.clearStatus()
+                    }
                 }
             }
 
@@ -172,8 +187,6 @@ class MainActivity : FragmentActivity() {
                                 onSelectRecent = { ref ->
                                     viewModel.selectVault(storageManager.refreshSafPermissions(ref))
                                 },
-                                onCycleTheme = { mode -> viewModel.cycleTheme(mode) },
-                                onOpenSettings = { viewModel.openSettings() },
                                 onOpenAbout = { viewModel.openAboutDialog() },
                             )
 

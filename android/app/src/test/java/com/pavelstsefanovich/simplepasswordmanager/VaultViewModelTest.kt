@@ -326,4 +326,52 @@ class VaultViewModelTest {
         assertEquals(1, session.secrets.size)
         assertTrue(session.isReadOnly())
     }
+
+    @Test
+    fun statusMessagesOnlyShowForCriticalActions_andSettingsRequiresUnlock() {
+        val ref = VaultRef(VaultSourceType.SAF, "content://drive/personal.spmv", "personal.spmv", true)
+        val storage = FakeStorage().apply { files[ref.uriOrPath] = "init".toByteArray() }
+        val engine = FakeEngine { ro -> FakeSession(initialReadOnly = ro) }
+        val vm = VaultViewModel(
+            engine = engine,
+            storage = storage,
+            prefs = FakePrefs(),
+            clipboard = FakeClipboard(),
+            biometricCleaner = FakeBiometricCleaner(),
+            ioDispatcher = Dispatchers.Unconfined,
+            workerDispatcher = Dispatchers.Unconfined,
+        )
+
+        // Settings cannot open before login.
+        vm.openSettings()
+        assertEquals(AppScreen.UNLOCK, vm.uiState.value.screen)
+
+        // Unlock, theme change, settings save, copy, and manual lock are non-critical (no status popup).
+        vm.selectVault(ref)
+        vm.unlockVault("master-pw")
+        assertNull(vm.uiState.value.statusMessage)
+
+        vm.openSettings()
+        assertEquals(AppScreen.SETTINGS, vm.uiState.value.screen)
+        vm.updateSettings(vm.uiState.value.settings.copy(clipboardClearSec = 15))
+        assertNull(vm.uiState.value.statusMessage)
+        vm.closeSettings()
+
+        vm.cycleTheme(com.pavelstsefanovich.simplepasswordmanager.model.ThemeMode.DARK)
+        assertNull(vm.uiState.value.statusMessage)
+
+        vm.copyField("Secret", "pw", true)
+        assertNull(vm.uiState.value.statusMessage)
+
+        // Critical save triggers statusMessage.
+        vm.enterAddSecretMode()
+        vm.updateDraft(SecretDraft(name = "GitLab", secret = "gl-secret"))
+        vm.saveSecretDraft()
+        assertEquals("Secret added", vm.uiState.value.statusMessage)
+        vm.clearStatus()
+
+        vm.lockVault()
+        assertEquals(AppScreen.UNLOCK, vm.uiState.value.screen)
+        assertNull(vm.uiState.value.statusMessage)
+    }
 }
