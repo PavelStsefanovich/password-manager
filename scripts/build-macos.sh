@@ -60,7 +60,9 @@ rm -rf "${OUT_DIR}"
 mkdir -p "${APP_BUNDLE}/Contents/MacOS" "${APP_BUNDLE}/Contents/Resources"
 
 echo "==> Building unified macOS binary (GUI + CLI)..."
-CGO_ENABLED=1 go build -tags desktop,production -trimpath -ldflags="-s -w" -o "${APP_BUNDLE}/Contents/MacOS/spm" ./cmd/spm
+CGO_ENABLED=1 \
+CGO_LDFLAGS="${CGO_LDFLAGS:-} -framework UniformTypeIdentifiers" \
+go build -tags desktop,production -trimpath -ldflags="-s -w" -o "${APP_BUNDLE}/Contents/MacOS/spm" ./cmd/spm
 cp "${ROOT_DIR}/packaging/icons/favicon.icns" "${APP_BUNDLE}/Contents/Resources/favicon.icns"
 
 cat > "${APP_BUNDLE}/Contents/Info.plist" <<EOF

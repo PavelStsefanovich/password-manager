@@ -1,4 +1,4 @@
-![alt](packaging/icons/favicon.png)
+![favicon](packaging/icons/favicon.png)
 
 # Simple Password Manager
 
