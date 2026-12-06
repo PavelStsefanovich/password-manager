@@ -165,6 +165,12 @@
     $("menuLockVault").disabled = !hasVault;
     $("menuDeleteVault").disabled = !hasVault;
 
+    $("themeMenuWrap").classList.toggle("hidden", !hasVault);
+    $("btnSettings").classList.toggle("hidden", !hasVault);
+    if (!hasVault) {
+      $("themeDropdown").classList.add("hidden");
+    }
+
     if (!hasVault) {
       $("vaultSecretCount").textContent = "";
       $("vaultSecretCount").classList.add("hidden");
@@ -599,6 +605,7 @@
 
   // Settings Modal
   async function openSettingsModal() {
+    if (!state.vault || !state.vault.open) return;
     try {
       const boot = await api().Bootstrap();
       state.bootstrap = boot;
