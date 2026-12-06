@@ -29,12 +29,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,6 +50,7 @@ import com.pavelstsefanovich.simplepasswordmanager.model.AppSettings
 import com.pavelstsefanovich.simplepasswordmanager.model.ThemeMode
 import com.pavelstsefanovich.simplepasswordmanager.security.BiometricCapability
 import com.pavelstsefanovich.simplepasswordmanager.ui.VaultUiState
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -149,12 +152,33 @@ fun SettingsScreen(
                         }
                     }
 
-                    Text("Sensitive Clipboard Auto-Clear", style = MaterialTheme.typography.labelMedium)
+                    var clipSliderSec by remember(settings.clipboardClearSec) {
+                        mutableFloatStateOf(settings.clipboardClearSec.coerceIn(5, 120).toFloat())
+                    }
+                    val displayedClipSec = ((clipSliderSec / 5f).roundToInt() * 5).coerceIn(5, 120)
+                    Text(
+                        text = "Clear Copied Secret After: ${displayedClipSec}s (5–120s)",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    Slider(
+                        value = clipSliderSec,
+                        onValueChange = { clipSliderSec = it },
+                        onValueChangeFinished = {
+                            val snapped = ((clipSliderSec / 5f).roundToInt() * 5).coerceIn(5, 120)
+                            clipSliderSec = snapped.toFloat()
+                            onSaveSettings(settings.copy(clipboardClearSec = snapped))
+                        },
+                        valueRange = 5f..120f,
+                        steps = 22,
+                    )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(15 to "15s", 30 to "30s", 60 to "60s").forEach { (sec, label) ->
+                        listOf(15 to "15s", 30 to "30s", 60 to "60s", 90 to "90s", 120 to "120s").forEach { (sec, label) ->
                             FilterChip(
                                 selected = settings.clipboardClearSec == sec,
-                                onClick = { onSaveSettings(settings.copy(clipboardClearSec = sec)) },
+                                onClick = {
+                                    clipSliderSec = sec.toFloat()
+                                    onSaveSettings(settings.copy(clipboardClearSec = sec))
+                                },
                                 label = { Text(label) },
                             )
                         }

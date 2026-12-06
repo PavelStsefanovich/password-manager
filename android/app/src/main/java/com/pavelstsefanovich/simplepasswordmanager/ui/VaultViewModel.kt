@@ -712,12 +712,6 @@ class VaultViewModel(
             isSensitive = isSensitive,
             clearAfterSeconds = clearSec,
         )
-        val msg = if (isSensitive) {
-            "$label copied (clears in ${clearSec}s)"
-        } else {
-            "$label copied"
-        }
-        _uiState.update { it.copy(statusMessage = msg) }
     }
 
     fun forgetOrDeleteSelectedVault(confirmWord: String) {
@@ -795,6 +789,7 @@ class VaultViewModel(
     }
 
     override fun onCleared() {
+        clipboard.clearIfPending()
         activeSession?.close()
         activeSession = null
         lastSavedBytes = null

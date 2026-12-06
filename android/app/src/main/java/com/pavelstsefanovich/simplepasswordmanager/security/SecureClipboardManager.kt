@@ -36,8 +36,9 @@ class SecureClipboardManager(context: Context) : ClipboardCopier {
         clipboard.setPrimaryClip(clip)
 
         clearJob?.cancel()
+        clearJob = null
+        val token = generation.incrementAndGet()
         if (isSensitive && clearAfterSeconds > 0) {
-            val token = generation.incrementAndGet()
             clearJob = scope.launch {
                 delay(clearAfterSeconds * 1000L)
                 if (generation.get() == token) {

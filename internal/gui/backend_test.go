@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -313,5 +314,113 @@ func TestInactivityWarningAndResetLifecycle(t *testing.T) {
 	b.mu.Unlock()
 	if warnAfterReset {
 		t.Fatal("expected warningActive=false after RegisterActivity")
+	}
+}
+
+func TestClipboardAutoClearAndLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv(config.EnvConfigDir, filepath.Join(dir, "cfg"))
+
+	b := NewBackend()
+	defer b.shutdown(t.Context())
+
+	var clipMu sync.Mutex
+	clipboard := ""
+	b.clipboardGetFn = func() (string, error) {
+		clipMu.Lock()
+		defer clipMu.Unlock()
+		return clipboard, nil
+	}
+	b.clipboardSetFn = func(val string) error {
+		clipMu.Lock()
+		defer clipMu.Unlock()
+		clipboard = val
+		return nil
+	}
+	readClip := func() string {
+		clipMu.Lock()
+		defer clipMu.Unlock()
+		return clipboard
+	}
+
+	// Reject out-of-range clipboard clear timeouts (5..120s).
+	if _, err := b.SaveSettings(SettingsRequest{
+		DefaultTheme:          config.ThemeSystem,
+		TimeoutSeconds:        300,
+		WarningSeconds:        60,
+		ClipboardClearSeconds: 4,
+	}); err == nil {
+		t.Fatal("expected SaveSettings to reject clipboard_clear_seconds < 5")
+	}
+	if _, err := b.SaveSettings(SettingsRequest{
+		DefaultTheme:          config.ThemeSystem,
+		TimeoutSeconds:        300,
+		WarningSeconds:        60,
+		ClipboardClearSeconds: 121,
+	}); err == nil {
+		t.Fatal("expected SaveSettings to reject clipboard_clear_seconds > 120")
+	}
+	boot, err := b.SaveSettings(SettingsRequest{
+		DefaultTheme:          config.ThemeSystem,
+		TimeoutSeconds:        300,
+		WarningSeconds:        60,
+		ClipboardClearSeconds: 120,
+	})
+	if err != nil || boot.ClipboardClearSeconds != 120 {
+		t.Fatalf("expected ClipboardClearSeconds=120, got %+v err=%v", boot, err)
+	}
+
+	// Timer auto-clears matching copied secret.
+	b.mu.Lock()
+	b.clipboardDelayOverride = 25 * time.Millisecond
+	b.mu.Unlock()
+	if err := b.CopySecretToClipboard("s3cr3t-A"); err != nil {
+		t.Fatalf("CopySecretToClipboard failed: %v", err)
+	}
+	if got := readClip(); got != "s3cr3t-A" {
+		t.Fatalf("expected clipboard %q, got %q", "s3cr3t-A", got)
+	}
+	deadline := time.Now().Add(1 * time.Second)
+	for time.Now().Before(deadline) {
+		if readClip() == "" {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := readClip(); got != "" {
+		t.Fatalf("expected clipboard auto-cleared, still got %q", got)
+	}
+
+	// External clipboard overwrite must NOT be wiped when stale timer expires.
+	if err := b.CopySecretToClipboard("s3cr3t-B"); err != nil {
+		t.Fatalf("CopySecretToClipboard failed: %v", err)
+	}
+	clipMu.Lock()
+	clipboard = "user-copied-something-else"
+	clipMu.Unlock()
+	time.Sleep(60 * time.Millisecond)
+	if got := readClip(); got != "user-copied-something-else" {
+		t.Fatalf("expected external clipboard content preserved, got %q", got)
+	}
+
+	// LockVault immediately clears matching copied secret.
+	b.mu.Lock()
+	b.clipboardDelayOverride = 10 * time.Second
+	b.mu.Unlock()
+	if err := b.CopySecretToClipboard("s3cr3t-C"); err != nil {
+		t.Fatalf("CopySecretToClipboard failed: %v", err)
+	}
+	b.LockVault()
+	if got := readClip(); got != "" {
+		t.Fatalf("expected LockVault to clear clipboard, got %q", got)
+	}
+
+	// shutdown immediately clears matching copied secret.
+	if err := b.CopySecretToClipboard("s3cr3t-D"); err != nil {
+		t.Fatalf("CopySecretToClipboard failed: %v", err)
+	}
+	b.shutdown(t.Context())
+	if got := readClip(); got != "" {
+		t.Fatalf("expected shutdown to clear clipboard, got %q", got)
 	}
 }

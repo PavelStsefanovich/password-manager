@@ -12,22 +12,26 @@ import (
 )
 
 const (
-	DefaultTimeoutSeconds = 300
-	DefaultWarningSeconds = 60
-	ThemeSystem           = "system"
-	ThemeLight            = "light"
-	ThemeDark             = "dark"
-	EnvConfigDir          = "SPM_CONFIG_DIR"
+	DefaultTimeoutSeconds        = 300
+	DefaultWarningSeconds        = 60
+	DefaultClipboardClearSeconds = 30
+	MinClipboardClearSeconds     = 5
+	MaxClipboardClearSeconds     = 120
+	ThemeSystem                  = "system"
+	ThemeLight                   = "light"
+	ThemeDark                    = "dark"
+	EnvConfigDir                 = "SPM_CONFIG_DIR"
 )
 
 // Config holds persistent per-user application settings stored in config.json.
 type Config struct {
-	VaultPath      string `json:"vault_path"`
-	DefaultTheme   string `json:"default_theme"`
-	TimeoutSeconds int    `json:"timeout_seconds"`
-	WarningSeconds int    `json:"warning_seconds"`
-	FirstLaunch    bool   `json:"-"`
-	ConfigPath     string `json:"-"`
+	VaultPath             string `json:"vault_path"`
+	DefaultTheme          string `json:"default_theme"`
+	TimeoutSeconds        int    `json:"timeout_seconds"`
+	WarningSeconds        int    `json:"warning_seconds"`
+	ClipboardClearSeconds int    `json:"clipboard_clear_seconds"`
+	FirstLaunch           bool   `json:"-"`
+	ConfigPath            string `json:"-"`
 }
 
 // DefaultDir returns the OS-appropriate configuration directory for SimplePasswordManager.
@@ -76,11 +80,12 @@ func Load() (*Config, error) {
 	cfgPath := filepath.Join(dir, "config.json")
 
 	cfg := &Config{
-		DefaultTheme:   ThemeSystem,
-		TimeoutSeconds: DefaultTimeoutSeconds,
-		WarningSeconds: DefaultWarningSeconds,
-		FirstLaunch:    true,
-		ConfigPath:     cfgPath,
+		DefaultTheme:          ThemeSystem,
+		TimeoutSeconds:        DefaultTimeoutSeconds,
+		WarningSeconds:        DefaultWarningSeconds,
+		ClipboardClearSeconds: DefaultClipboardClearSeconds,
+		FirstLaunch:           true,
+		ConfigPath:            cfgPath,
 	}
 
 	raw, err := os.ReadFile(cfgPath)
@@ -121,6 +126,13 @@ func (c *Config) normalize() {
 		} else {
 			c.WarningSeconds = max(1, c.TimeoutSeconds/5)
 		}
+	}
+	if c.ClipboardClearSeconds <= 0 {
+		c.ClipboardClearSeconds = DefaultClipboardClearSeconds
+	} else if c.ClipboardClearSeconds < MinClipboardClearSeconds {
+		c.ClipboardClearSeconds = MinClipboardClearSeconds
+	} else if c.ClipboardClearSeconds > MaxClipboardClearSeconds {
+		c.ClipboardClearSeconds = MaxClipboardClearSeconds
 	}
 }
 

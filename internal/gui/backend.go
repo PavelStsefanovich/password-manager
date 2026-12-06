@@ -2,6 +2,7 @@ package gui
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
@@ -20,16 +21,17 @@ import (
 
 // BootstrapState is returned to the WebView on initial load.
 type BootstrapState struct {
-	AppDisplayName  string         `json:"app_display_name"`
-	Version         string         `json:"version"`
-	HomePage        string         `json:"home_page"`
-	ConfigPath      string         `json:"config_path"`
-	LastVaultPath   string         `json:"last_vault_path"`
-	LastVaultExists bool           `json:"last_vault_exists"`
-	DefaultTheme    string         `json:"default_theme"`
-	TimeoutSeconds  int            `json:"timeout_seconds"`
-	WarningSeconds  int            `json:"warning_seconds"`
-	Vault           *VaultSnapshot `json:"vault,omitempty"`
+	AppDisplayName        string         `json:"app_display_name"`
+	Version               string         `json:"version"`
+	HomePage              string         `json:"home_page"`
+	ConfigPath            string         `json:"config_path"`
+	LastVaultPath         string         `json:"last_vault_path"`
+	LastVaultExists       bool           `json:"last_vault_exists"`
+	DefaultTheme          string         `json:"default_theme"`
+	TimeoutSeconds        int            `json:"timeout_seconds"`
+	WarningSeconds        int            `json:"warning_seconds"`
+	ClipboardClearSeconds int            `json:"clipboard_clear_seconds"`
+	Vault                 *VaultSnapshot `json:"vault,omitempty"`
 }
 
 // VaultSnapshot describes the currently open vault without exposing secret values.
@@ -91,9 +93,10 @@ type ImportResult struct {
 
 // SettingsRequest carries updated user preferences.
 type SettingsRequest struct {
-	DefaultTheme   string `json:"default_theme"`
-	TimeoutSeconds int    `json:"timeout_seconds"`
-	WarningSeconds int    `json:"warning_seconds"`
+	DefaultTheme          string `json:"default_theme"`
+	TimeoutSeconds        int    `json:"timeout_seconds"`
+	WarningSeconds        int    `json:"warning_seconds"`
+	ClipboardClearSeconds int    `json:"clipboard_clear_seconds"`
 }
 
 // Backend exposes Go vault, config, dialog, clipboard, and inactivity methods to the Wails WebView.
@@ -109,6 +112,14 @@ type Backend struct {
 	stopMonitorCh    chan struct{}
 	monitorStopped   bool
 	warningActive    bool
+
+	clipboardSecretHash    [32]byte
+	clipboardPending       bool
+	clipboardGen           uint64
+	clipboardTimer         *time.Timer
+	clipboardDelayOverride time.Duration
+	clipboardGetFn         func() (string, error)
+	clipboardSetFn         func(string) error
 }
 
 // NewBackend creates a Backend initialized with the user's OS configuration.
@@ -116,10 +127,11 @@ func NewBackend(opts ...vault.Option) *Backend {
 	cfg, err := config.Load()
 	if err != nil {
 		cfg = &config.Config{
-			DefaultTheme:   config.ThemeSystem,
-			TimeoutSeconds: config.DefaultTimeoutSeconds,
-			WarningSeconds: config.DefaultWarningSeconds,
-			FirstLaunch:    true,
+			DefaultTheme:          config.ThemeSystem,
+			TimeoutSeconds:        config.DefaultTimeoutSeconds,
+			WarningSeconds:        config.DefaultWarningSeconds,
+			ClipboardClearSeconds: config.DefaultClipboardClearSeconds,
+			FirstLaunch:           true,
 		}
 	}
 	b := &Backend{
@@ -151,8 +163,10 @@ func (b *Backend) shutdown(_ context.Context) {
 		b.activeVault.Close()
 		b.activeVault = nil
 	}
+	hasClip, clipHash := b.takePendingClipboardLocked(0)
 	b.mu.Unlock()
 
+	b.applyClipboardClear(hasClip, clipHash)
 	if wasWarning && ctx != nil {
 		runtime.WindowSetAlwaysOnTop(ctx, false)
 	}
@@ -213,7 +227,9 @@ func (b *Backend) checkInactivityTick() bool {
 			b.activeVault = nil
 		}
 		b.warningActive = false
+		hasClip, clipHash := b.takePendingClipboardLocked(0)
 		b.mu.Unlock()
+		b.applyClipboardClear(hasClip, clipHash)
 		if ctx != nil {
 			runtime.WindowSetAlwaysOnTop(ctx, false)
 			runtime.EventsEmit(ctx, "inactivity:timeout", true)
@@ -275,15 +291,16 @@ func (b *Backend) Bootstrap() BootstrapState {
 	}
 
 	state := BootstrapState{
-		AppDisplayName:  version.AppDisplayName,
-		Version:         version.Version,
-		HomePage:        version.HomePage,
-		ConfigPath:      b.cfg.ConfigPath,
-		LastVaultPath:   b.cfg.VaultPath,
-		LastVaultExists: lastExists,
-		DefaultTheme:    b.cfg.DefaultTheme,
-		TimeoutSeconds:  b.cfg.TimeoutSeconds,
-		WarningSeconds:  b.cfg.WarningSeconds,
+		AppDisplayName:        version.AppDisplayName,
+		Version:               version.Version,
+		HomePage:              version.HomePage,
+		ConfigPath:            b.cfg.ConfigPath,
+		LastVaultPath:         b.cfg.VaultPath,
+		LastVaultExists:       lastExists,
+		DefaultTheme:          b.cfg.DefaultTheme,
+		TimeoutSeconds:        b.cfg.TimeoutSeconds,
+		WarningSeconds:        b.cfg.WarningSeconds,
+		ClipboardClearSeconds: b.cfg.ClipboardClearSeconds,
 	}
 	if b.activeVault != nil {
 		snap := snapshotLocked(b.activeVault)
@@ -490,7 +507,9 @@ func (b *Backend) LockVault() {
 		b.activeVault.Close()
 		b.activeVault = nil
 	}
+	hasClip, clipHash := b.takePendingClipboardLocked(0)
 	b.mu.Unlock()
+	b.applyClipboardClear(hasClip, clipHash)
 }
 
 // ListSecrets returns sorted, filtered non-sensitive secret summaries for the table view.
@@ -739,13 +758,17 @@ func (b *Backend) DeleteVault(confirmWord string) error {
 		return errors.New("confirmation failed: please type exact word DELETE")
 	}
 	b.mu.Lock()
-	defer b.mu.Unlock()
 	if b.activeVault == nil {
+		b.mu.Unlock()
 		return errors.New("no vault is open")
 	}
 	targetPath := b.activeVault.SourcePath()
 	b.activeVault.Close()
 	b.activeVault = nil
+	hasClip, clipHash := b.takePendingClipboardLocked(0)
+	b.mu.Unlock()
+
+	b.applyClipboardClear(hasClip, clipHash)
 
 	if targetPath != "" {
 		if err := os.Remove(targetPath); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -781,6 +804,11 @@ func (b *Backend) SaveSettings(req SettingsRequest) (BootstrapState, error) {
 	if req.WarningSeconds < 5 || req.WarningSeconds >= req.TimeoutSeconds {
 		return BootstrapState{}, errors.New("warning countdown must be >= 5 seconds and less than timeout")
 	}
+	if req.ClipboardClearSeconds != 0 &&
+		(req.ClipboardClearSeconds < config.MinClipboardClearSeconds || req.ClipboardClearSeconds > config.MaxClipboardClearSeconds) {
+		return BootstrapState{}, fmt.Errorf("clipboard clear timeout must be between %d and %d seconds",
+			config.MinClipboardClearSeconds, config.MaxClipboardClearSeconds)
+	}
 
 	normalizedTheme := normalizeThemeMode(req.DefaultTheme)
 
@@ -788,6 +816,9 @@ func (b *Backend) SaveSettings(req SettingsRequest) (BootstrapState, error) {
 	b.cfg.DefaultTheme = normalizedTheme
 	b.cfg.TimeoutSeconds = req.TimeoutSeconds
 	b.cfg.WarningSeconds = req.WarningSeconds
+	if req.ClipboardClearSeconds != 0 {
+		b.cfg.ClipboardClearSeconds = req.ClipboardClearSeconds
+	}
 	err := b.cfg.Save()
 	b.mu.Unlock()
 	if err != nil {
@@ -798,13 +829,118 @@ func (b *Backend) SaveSettings(req SettingsRequest) (BootstrapState, error) {
 	return b.Bootstrap(), nil
 }
 
-// CopyToClipboard copies text via Wails's native OS clipboard API.
+// CopyToClipboard copies non-sensitive text via Wails's native OS clipboard API
+// and cancels any pending sensitive-secret clear timer.
 func (b *Backend) CopyToClipboard(text string) error {
 	b.RegisterActivity()
-	if b.ctx == nil {
+	if err := b.setClipboardText(text); err != nil {
+		return err
+	}
+	b.mu.Lock()
+	b.cancelPendingClipboardLocked()
+	b.mu.Unlock()
+	return nil
+}
+
+// CopySecretToClipboard copies a sensitive secret and schedules automatic OS clipboard
+// clearing after the configured clipboard timeout (and on vault lock/window close).
+func (b *Backend) CopySecretToClipboard(text string) error {
+	b.RegisterActivity()
+	if err := b.setClipboardText(text); err != nil {
+		return err
+	}
+
+	b.mu.Lock()
+	b.cancelPendingClipboardLocked()
+	if text == "" {
+		b.mu.Unlock()
+		return nil
+	}
+	delay := time.Duration(b.cfg.ClipboardClearSeconds) * time.Second
+	if delay <= 0 {
+		delay = config.DefaultClipboardClearSeconds * time.Second
+	}
+	if b.clipboardDelayOverride > 0 {
+		delay = b.clipboardDelayOverride
+	}
+	b.clipboardSecretHash = sha256.Sum256([]byte(text))
+	b.clipboardPending = true
+	b.clipboardGen++
+	gen := b.clipboardGen
+	b.clipboardTimer = time.AfterFunc(delay, func() {
+		b.clearClipboardIfMatching(gen)
+	})
+	b.mu.Unlock()
+	return nil
+}
+
+func (b *Backend) setClipboardText(text string) error {
+	b.mu.Lock()
+	setFn := b.clipboardSetFn
+	ctx := b.ctx
+	b.mu.Unlock()
+	if setFn != nil {
+		return setFn(text)
+	}
+	if ctx == nil {
 		return errors.New("GUI context not initialized")
 	}
-	return runtime.ClipboardSetText(b.ctx, text)
+	return runtime.ClipboardSetText(ctx, text)
+}
+
+func (b *Backend) getClipboardText() (string, error) {
+	b.mu.Lock()
+	getFn := b.clipboardGetFn
+	ctx := b.ctx
+	b.mu.Unlock()
+	if getFn != nil {
+		return getFn()
+	}
+	if ctx == nil {
+		return "", errors.New("GUI context not initialized")
+	}
+	return runtime.ClipboardGetText(ctx)
+}
+
+func (b *Backend) cancelPendingClipboardLocked() {
+	if b.clipboardTimer != nil {
+		b.clipboardTimer.Stop()
+		b.clipboardTimer = nil
+	}
+	b.clipboardPending = false
+	clear(b.clipboardSecretHash[:])
+	b.clipboardGen++
+}
+
+func (b *Backend) takePendingClipboardLocked(expectedGen uint64) (bool, [32]byte) {
+	var hash [32]byte
+	if !b.clipboardPending {
+		return false, hash
+	}
+	if expectedGen != 0 && b.clipboardGen != expectedGen {
+		return false, hash
+	}
+	hash = b.clipboardSecretHash
+	b.cancelPendingClipboardLocked()
+	return true, hash
+}
+
+func (b *Backend) clearClipboardIfMatching(expectedGen uint64) {
+	b.mu.Lock()
+	hasClip, expectedHash := b.takePendingClipboardLocked(expectedGen)
+	b.mu.Unlock()
+	b.applyClipboardClear(hasClip, expectedHash)
+}
+
+func (b *Backend) applyClipboardClear(hasClip bool, expectedHash [32]byte) {
+	if !hasClip {
+		return
+	}
+	defer clear(expectedHash[:])
+	cur, err := b.getClipboardText()
+	if err != nil || sha256.Sum256([]byte(cur)) == expectedHash {
+		_ = b.setClipboardText("")
+	}
 }
 
 // OpenHomePage opens the fixed project homepage URL in the user's external OS browser.
@@ -827,9 +963,11 @@ func (b *Backend) QuitApp() {
 		b.activeVault.Close()
 		b.activeVault = nil
 	}
+	hasClip, clipHash := b.takePendingClipboardLocked(0)
 	ctx := b.ctx
 	b.mu.Unlock()
 
+	b.applyClipboardClear(hasClip, clipHash)
 	if ctx != nil {
 		runtime.Quit(ctx)
 	}

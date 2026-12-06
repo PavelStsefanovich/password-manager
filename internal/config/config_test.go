@@ -21,7 +21,7 @@ func TestConfigLoadAndSave(t *testing.T) {
 	if cfg.DefaultTheme != ThemeSystem {
 		t.Fatalf("expected DefaultTheme %q, got %q", ThemeSystem, cfg.DefaultTheme)
 	}
-	if cfg.TimeoutSeconds != DefaultTimeoutSeconds || cfg.WarningSeconds != DefaultWarningSeconds {
+	if cfg.TimeoutSeconds != DefaultTimeoutSeconds || cfg.WarningSeconds != DefaultWarningSeconds || cfg.ClipboardClearSeconds != DefaultClipboardClearSeconds {
 		t.Fatalf("unexpected default timeouts: %+v", cfg)
 	}
 
@@ -35,8 +35,8 @@ func TestConfigLoadAndSave(t *testing.T) {
 		t.Fatalf("ReadFile failed: %v", err)
 	}
 	raw := string(rawBytes)
-	if !strings.Contains(raw, `"default_theme"`) {
-		t.Fatalf("expected config.json to contain \"default_theme\", got:\n%s", raw)
+	if !strings.Contains(raw, `"default_theme"`) || !strings.Contains(raw, `"clipboard_clear_seconds"`) {
+		t.Fatalf("expected config.json to contain \"default_theme\" and \"clipboard_clear_seconds\", got:\n%s", raw)
 	}
 	for _, legacyKey := range []string{`"db_path"`, `"read_only_default"`, `"theme"`} {
 		if strings.Contains(raw, legacyKey) {
@@ -53,5 +53,21 @@ func TestConfigLoadAndSave(t *testing.T) {
 	}
 	if reloaded.VaultPath != targetVault {
 		t.Fatalf("expected VaultPath %q, got %q", targetVault, reloaded.VaultPath)
+	}
+
+	// Verify ClipboardClearSeconds clamping to [MinClipboardClearSeconds, MaxClipboardClearSeconds].
+	reloaded.ClipboardClearSeconds = 999
+	if err := reloaded.Save(); err != nil {
+		t.Fatalf("Save with high clipboard timeout failed: %v", err)
+	}
+	if reloaded.ClipboardClearSeconds != MaxClipboardClearSeconds {
+		t.Fatalf("expected clamped max %d, got %d", MaxClipboardClearSeconds, reloaded.ClipboardClearSeconds)
+	}
+	reloaded.ClipboardClearSeconds = 1
+	if err := reloaded.Save(); err != nil {
+		t.Fatalf("Save with low clipboard timeout failed: %v", err)
+	}
+	if reloaded.ClipboardClearSeconds != MinClipboardClearSeconds {
+		t.Fatalf("expected clamped min %d, got %d", MinClipboardClearSeconds, reloaded.ClipboardClearSeconds)
 	}
 }

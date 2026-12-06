@@ -343,4 +343,11 @@ class MainActivity : FragmentActivity() {
         }
         return super.dispatchKeyEvent(event)
     }
+
+    override fun onDestroy() {
+        if (isFinishing && ::clipboardManager.isInitialized) {
+            clipboardManager.clearIfPending()
+        }
+        super.onDestroy()
+    }
 }

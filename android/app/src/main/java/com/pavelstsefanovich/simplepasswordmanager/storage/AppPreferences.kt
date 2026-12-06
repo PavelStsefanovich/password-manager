@@ -36,7 +36,7 @@ class AppPreferences(context: Context) : PreferencesStore {
         val theme = ThemeMode.fromKey(prefs.getString(KEY_THEME, ThemeMode.SYSTEM.key))
         val fg = prefs.getInt(KEY_FG_TIMEOUT_SEC, 300).coerceIn(30, 3600)
         val bg = prefs.getInt(KEY_BG_GRACE_SEC, 30).coerceIn(0, 600)
-        val clip = prefs.getInt(KEY_CLIP_CLEAR_SEC, 30).coerceIn(5, 300)
+        val clip = prefs.getInt(KEY_CLIP_CLEAR_SEC, 30).coerceIn(5, 120)
         return AppSettings(
             themeMode = theme,
             foregroundTimeoutSec = fg,
@@ -50,7 +50,7 @@ class AppPreferences(context: Context) : PreferencesStore {
             .putString(KEY_THEME, settings.themeMode.key)
             .putInt(KEY_FG_TIMEOUT_SEC, settings.foregroundTimeoutSec.coerceIn(30, 3600))
             .putInt(KEY_BG_GRACE_SEC, settings.backgroundGraceSec.coerceIn(0, 600))
-            .putInt(KEY_CLIP_CLEAR_SEC, settings.clipboardClearSec.coerceIn(5, 300))
+            .putInt(KEY_CLIP_CLEAR_SEC, settings.clipboardClearSec.coerceIn(5, 120))
             .apply()
     }
 

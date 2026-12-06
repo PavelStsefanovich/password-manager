@@ -452,12 +452,21 @@
     }
   }
 
-  async function copyModalField(btn, val, label) {
+  async function copyModalField(btn, val, label, isSensitive) {
     try {
-      await api().CopyToClipboard(val || "");
+      const value = val || "";
+      if (isSensitive) {
+        await api().CopySecretToClipboard(value);
+      } else {
+        await api().CopyToClipboard(value);
+      }
       flashCopySuccess(btn);
+      const clearSec = (state.bootstrap && state.bootstrap.clipboard_clear_seconds) || 30;
+      const msg = isSensitive && value
+        ? `Copied ${label} (clears in ${clearSec}s)`
+        : `Copied ${label}`;
       const fb = $("secretCopyFeedback");
-      fb.textContent = `Copied ${label}`;
+      fb.textContent = msg;
       fb.classList.remove("hidden");
       if (copyFeedbackTimer) {
         clearTimeout(copyFeedbackTimer);
@@ -466,7 +475,7 @@
         fb.classList.add("hidden");
         copyFeedbackTimer = null;
       }, 2000);
-      setStatus(`Copied ${label} to clipboard`);
+      setStatus(isSensitive && value ? `Copied ${label} (clears in ${clearSec}s)` : `Copied ${label} to clipboard`);
     } catch (err) {
       setStatus(`Clipboard copy failed: ${err}`);
     }
@@ -612,6 +621,7 @@
       $("setThemeSelect").value = boot.default_theme || "system";
       $("setTimeoutInput").value = String(boot.timeout_seconds || 300);
       $("setWarningInput").value = String(boot.warning_seconds || 60);
+      $("setClipboardInput").value = String(boot.clipboard_clear_seconds || 30);
       $("setConfigPath").value = boot.config_path || "";
       showError("settingsError", "");
       $("settingsModal").classList.remove("hidden");
@@ -623,10 +633,12 @@
   async function submitSettingsModal() {
     const tSec = Number.parseInt($("setTimeoutInput").value, 10);
     const wSec = Number.parseInt($("setWarningInput").value, 10);
+    const cSec = Number.parseInt($("setClipboardInput").value, 10);
     const req = {
       default_theme: $("setThemeSelect").value,
       timeout_seconds: Number.isNaN(tSec) ? 0 : tSec,
       warning_seconds: Number.isNaN(wSec) ? 0 : wSec,
+      clipboard_clear_seconds: Number.isNaN(cSec) ? -1 : cSec,
     };
     try {
       const boot = await api().SaveSettings(req);
@@ -777,10 +789,10 @@
     });
 
     // Secret Modal controls
-    $("btnCopyName").addEventListener("click", () => copyModalField($("btnCopyName"), $("secNameInput").value, "name"));
-    $("btnCopyIdentity").addEventListener("click", () => copyModalField($("btnCopyIdentity"), $("secIdentityInput").value, "identity"));
-    $("btnCopySecret").addEventListener("click", () => copyModalField($("btnCopySecret"), $("secSecretInput").value, "secret"));
-    $("btnCopyUrl").addEventListener("click", () => copyModalField($("btnCopyUrl"), $("secUrlInput").value, "URL"));
+    $("btnCopyName").addEventListener("click", () => copyModalField($("btnCopyName"), $("secNameInput").value, "name", false));
+    $("btnCopyIdentity").addEventListener("click", () => copyModalField($("btnCopyIdentity"), $("secIdentityInput").value, "identity", false));
+    $("btnCopySecret").addEventListener("click", () => copyModalField($("btnCopySecret"), $("secSecretInput").value, "secret", true));
+    $("btnCopyUrl").addEventListener("click", () => copyModalField($("btnCopyUrl"), $("secUrlInput").value, "URL", false));
     $("btnToggleSecretVis").addEventListener("click", () => {
       const inp = $("secSecretInput");
       const show = inp.type === "password";

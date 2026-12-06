@@ -332,11 +332,12 @@ class VaultViewModelTest {
         val ref = VaultRef(VaultSourceType.SAF, "content://drive/personal.spmv", "personal.spmv", true)
         val storage = FakeStorage().apply { files[ref.uriOrPath] = "init".toByteArray() }
         val engine = FakeEngine { ro -> FakeSession(initialReadOnly = ro) }
+        val fakeClipboard = FakeClipboard()
         val vm = VaultViewModel(
             engine = engine,
             storage = storage,
             prefs = FakePrefs(),
-            clipboard = FakeClipboard(),
+            clipboard = fakeClipboard,
             biometricCleaner = FakeBiometricCleaner(),
             ioDispatcher = Dispatchers.Unconfined,
             workerDispatcher = Dispatchers.Unconfined,
@@ -361,12 +362,10 @@ class VaultViewModelTest {
         assertNull(vm.uiState.value.statusMessage)
 
         vm.copyField("Secret", "pw", true)
-        assertEquals("Secret copied (clears in 15s)", vm.uiState.value.statusMessage)
-        vm.clearStatus()
+        assertNull(vm.uiState.value.statusMessage)
 
         vm.copyField("Identity", "me", false)
-        assertEquals("Identity copied", vm.uiState.value.statusMessage)
-        vm.clearStatus()
+        assertNull(vm.uiState.value.statusMessage)
 
         // Critical save triggers statusMessage.
         vm.enterAddSecretMode()
@@ -378,5 +377,6 @@ class VaultViewModelTest {
         vm.lockVault()
         assertEquals(AppScreen.UNLOCK, vm.uiState.value.screen)
         assertNull(vm.uiState.value.statusMessage)
+        assertTrue(fakeClipboard.cleared)
     }
 }
