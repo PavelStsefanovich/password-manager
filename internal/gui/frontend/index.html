@@ -139,7 +139,11 @@
     <!-- Status Bar -->
     <footer class="statusbar">
       <span class="status-msg" id="statusMessage">Ready</span>
-      <span class="vault-badge" id="vaultBadge">No vault open</span>
+      <div class="statusbar-right">
+        <span class="vault-count hidden" id="vaultSecretCount"></span>
+        <span class="vault-sep hidden" id="vaultBadgeSep">•</span>
+        <span class="vault-badge" id="vaultBadge">No vault open</span>
+      </div>
     </footer>
   </div>
 
@@ -196,9 +200,12 @@
           <div class="input-row">
             <input type="text" id="secNameInput" class="input" autocomplete="off" spellcheck="false">
             <button type="button" class="btn btn-icon btn-icon-only hidden" id="btnCopyName" title="Copy Name" aria-label="Copy Name">
-              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg class="icon icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
                 <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+              </svg>
+              <svg class="icon icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5"></path>
               </svg>
             </button>
           </div>
@@ -208,9 +215,12 @@
           <div class="input-row">
             <input type="text" id="secIdentityInput" class="input" autocomplete="off" spellcheck="false">
             <button type="button" class="btn btn-icon btn-icon-only" id="btnCopyIdentity" title="Copy Identity" aria-label="Copy Identity">
-              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg class="icon icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
                 <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+              </svg>
+              <svg class="icon icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5"></path>
               </svg>
             </button>
           </div>
@@ -234,9 +244,12 @@
               </svg>
             </button>
             <button type="button" class="btn btn-icon btn-icon-only" id="btnCopySecret" title="Copy Secret" aria-label="Copy Secret">
-              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg class="icon icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
                 <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+              </svg>
+              <svg class="icon icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5"></path>
               </svg>
             </button>
           </div>
@@ -246,9 +259,12 @@
           <div class="input-row">
             <input type="text" id="secUrlInput" class="input" autocomplete="off" spellcheck="false">
             <button type="button" class="btn btn-icon btn-icon-only" id="btnCopyUrl" title="Copy URL" aria-label="Copy URL">
-              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg class="icon icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
                 <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+              </svg>
+              <svg class="icon icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5"></path>
               </svg>
             </button>
           </div>
@@ -436,9 +452,12 @@
           <div class="input-row">
             <input type="text" id="setConfigPath" class="input mono" readonly>
             <button type="button" class="btn btn-icon btn-icon-only" id="btnCopyConfigPath" title="Copy Config Path" aria-label="Copy Config Path">
-              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg class="icon icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
                 <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+              </svg>
+              <svg class="icon icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5"></path>
               </svg>
             </button>
           </div>

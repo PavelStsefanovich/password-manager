@@ -15,6 +15,39 @@
     lastActivitySent: 0,
   };
 
+  const copyResetTimers = new WeakMap();
+  let copyFeedbackTimer = null;
+
+  function flashCopySuccess(btn) {
+    if (!btn) return;
+    const prev = copyResetTimers.get(btn);
+    if (prev) {
+      clearTimeout(prev);
+    }
+    btn.classList.add("copied");
+    const timer = setTimeout(() => {
+      btn.classList.remove("copied");
+      copyResetTimers.delete(btn);
+    }, 2000);
+    copyResetTimers.set(btn, timer);
+  }
+
+  function resetCopyIndicators() {
+    document.querySelectorAll(".btn-icon.copied").forEach((btn) => {
+      const prev = copyResetTimers.get(btn);
+      if (prev) {
+        clearTimeout(prev);
+        copyResetTimers.delete(btn);
+      }
+      btn.classList.remove("copied");
+    });
+    if (copyFeedbackTimer) {
+      clearTimeout(copyFeedbackTimer);
+      copyFeedbackTimer = null;
+    }
+    $("secretCopyFeedback").classList.add("hidden");
+  }
+
   function api() {
     if (!window.go || !window.go.gui || !window.go.gui.Backend) {
       throw new Error("Wails backend bindings not available");
@@ -75,6 +108,7 @@
         m.classList.add("hidden");
       }
     });
+    resetCopyIndicators();
     if (state.vault && state.vault.open && !state.vault.read_only) {
       setVaultReadOnly(true);
     }
@@ -132,9 +166,16 @@
     $("menuDeleteVault").disabled = !hasVault;
 
     if (!hasVault) {
+      $("vaultSecretCount").textContent = "";
+      $("vaultSecretCount").classList.add("hidden");
+      $("vaultBadgeSep").classList.add("hidden");
       $("vaultBadge").textContent = "No vault open";
       $("vaultBadge").title = "";
     } else {
+      const count = typeof state.vault.secret_count === "number" ? state.vault.secret_count : state.secrets.length;
+      $("vaultSecretCount").textContent = `${count} ${count === 1 ? "secret" : "secrets"}`;
+      $("vaultSecretCount").classList.remove("hidden");
+      $("vaultBadgeSep").classList.remove("hidden");
       $("vaultBadge").textContent = state.vault.source_path;
       $("vaultBadge").title = state.vault.source_path;
     }
@@ -352,7 +393,7 @@
     $("btnSwitchToEdit").classList.toggle("hidden", !(isView && hasVault));
     $("btnDeleteSecretInModal").classList.toggle("hidden", !(isEdit && hasVault));
 
-    $("secretCopyFeedback").classList.add("hidden");
+    resetCopyIndicators();
     showError("secretModalError", "");
     $("secretModal").classList.remove("hidden");
 
@@ -405,12 +446,20 @@
     }
   }
 
-  async function copyModalField(val, label) {
+  async function copyModalField(btn, val, label) {
     try {
       await api().CopyToClipboard(val || "");
+      flashCopySuccess(btn);
       const fb = $("secretCopyFeedback");
       fb.textContent = `Copied ${label}`;
       fb.classList.remove("hidden");
+      if (copyFeedbackTimer) {
+        clearTimeout(copyFeedbackTimer);
+      }
+      copyFeedbackTimer = setTimeout(() => {
+        fb.classList.add("hidden");
+        copyFeedbackTimer = null;
+      }, 2000);
       setStatus(`Copied ${label} to clipboard`);
     } catch (err) {
       setStatus(`Clipboard copy failed: ${err}`);
@@ -721,10 +770,10 @@
     });
 
     // Secret Modal controls
-    $("btnCopyName").addEventListener("click", () => copyModalField($("secNameInput").value, "name"));
-    $("btnCopyIdentity").addEventListener("click", () => copyModalField($("secIdentityInput").value, "identity"));
-    $("btnCopySecret").addEventListener("click", () => copyModalField($("secSecretInput").value, "secret"));
-    $("btnCopyUrl").addEventListener("click", () => copyModalField($("secUrlInput").value, "URL"));
+    $("btnCopyName").addEventListener("click", () => copyModalField($("btnCopyName"), $("secNameInput").value, "name"));
+    $("btnCopyIdentity").addEventListener("click", () => copyModalField($("btnCopyIdentity"), $("secIdentityInput").value, "identity"));
+    $("btnCopySecret").addEventListener("click", () => copyModalField($("btnCopySecret"), $("secSecretInput").value, "secret"));
+    $("btnCopyUrl").addEventListener("click", () => copyModalField($("btnCopyUrl"), $("secUrlInput").value, "URL"));
     $("btnToggleSecretVis").addEventListener("click", () => {
       const inp = $("secSecretInput");
       const show = inp.type === "password";
@@ -802,6 +851,7 @@
     $("btnCopyConfigPath").addEventListener("click", async () => {
       try {
         await api().CopyToClipboard($("setConfigPath").value);
+        flashCopySuccess($("btnCopyConfigPath"));
         setStatus("Copied config path to clipboard");
       } catch (err) {
         setStatus(`Copy failed: ${err}`);

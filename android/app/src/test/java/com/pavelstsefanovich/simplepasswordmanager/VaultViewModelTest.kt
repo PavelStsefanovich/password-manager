@@ -361,7 +361,12 @@ class VaultViewModelTest {
         assertNull(vm.uiState.value.statusMessage)
 
         vm.copyField("Secret", "pw", true)
-        assertNull(vm.uiState.value.statusMessage)
+        assertEquals("Secret copied (clears in 15s)", vm.uiState.value.statusMessage)
+        vm.clearStatus()
+
+        vm.copyField("Identity", "me", false)
+        assertEquals("Identity copied", vm.uiState.value.statusMessage)
+        vm.clearStatus()
 
         // Critical save triggers statusMessage.
         vm.enterAddSecretMode()
