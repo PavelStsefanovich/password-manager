@@ -57,8 +57,7 @@ RUN echo "==> Pre-compiling test dependencies..." && \
         CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath \
             golang.org/x/crypto/argon2 \
             golang.org/x/crypto/chacha20poly1305 \
-            golang.org/x/crypto/pbkdf2 \
-            golang.org/x/term; \
+            golang.org/x/crypto/pbkdf2; \
     fi && \
     if [ "${TARGET_PLATFORMS}" = "all" ] || [ "${TARGET_PLATFORMS}" = "cli" ]; then \
         echo "==> Pre-compiling static macOS CLI dependencies (amd64 & arm64)..." && \
@@ -100,8 +99,7 @@ RUN echo "==> Pre-compiling test dependencies..." && \
             github.com/wailsapp/wails/v2/pkg/runtime \
             golang.org/x/crypto/argon2 \
             golang.org/x/crypto/chacha20poly1305 \
-            golang.org/x/crypto/pbkdf2 \
-            golang.org/x/term; \
+            golang.org/x/crypto/pbkdf2; \
     fi
 
 # 3. Copy source files.
@@ -112,14 +110,18 @@ COPY packaging ./packaging
 COPY scripts ./scripts
 COPY README.md LICENSE ./
 
-# 4. Verify zero network imports in core vault, mobile facade, and pure-Go CLI.
+# 4. Verify zero network imports in core vault, mobile facade, and pure-Go CLI (Linux & Windows).
 RUN DEPS="$(go list -deps ./pkg/vault/... ./pkg/mobile/... ./internal/cli/... ./cmd/spm-cli)" && \
     if echo "${DEPS}" | grep -Eq '^(net|net/http)$'; then \
-        echo "SECURITY ERROR: prohibited network package detected!" >&2; exit 1; \
+        echo "SECURITY ERROR: prohibited network package detected (linux)!" >&2; exit 1; \
+    fi && \
+    WIN_DEPS="$(GOOS=windows GOARCH=amd64 go list -deps ./pkg/vault/... ./pkg/mobile/... ./internal/cli/... ./cmd/spm-cli)" && \
+    if echo "${WIN_DEPS}" | grep -Eq '^(net|net/http)$'; then \
+        echo "SECURITY ERROR: prohibited network package detected (windows)!" >&2; exit 1; \
     fi
 
 # 5. Run automated unit, migration, and WebView CSP/backend security tests.
-RUN go test -v ./pkg/... ./internal/config/... ./internal/cli/... && \
+RUN go test -v ./pkg/... ./internal/config/... ./internal/cli/... ./packaging/windows/gensyso && \
     CGO_ENABLED=0 go test -v ./internal/gui/...
 
 # 6. Build static pure-Go CLI binaries.

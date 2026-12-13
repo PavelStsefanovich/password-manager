@@ -17,7 +17,6 @@ import (
 	"github.com/PavelStsefanovich/password-manager/internal/version"
 	"github.com/PavelStsefanovich/password-manager/pkg/vault"
 	"github.com/PavelStsefanovich/password-manager/pkg/vault/legacy"
-	"golang.org/x/term"
 )
 
 // Env allows injecting standard streams and test KDF options in automated CLI tests.
@@ -152,9 +151,9 @@ func (r *readerHelper) readPassword(prompt string, fromStdin bool) (string, erro
 	if fromStdin {
 		return r.readLine("")
 	}
-	if f, ok := r.stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+	if f, ok := r.stdin.(*os.File); ok && isTerminal(f.Fd()) {
 		fmt.Fprint(r.errW, prompt)
-		pwBytes, err := term.ReadPassword(int(f.Fd()))
+		pwBytes, err := readPasswordTerminal(f.Fd())
 		fmt.Fprintln(r.errW)
 		if err != nil {
 			return "", err

@@ -61,10 +61,24 @@ func encryptFernetForTest(t *testing.T, plaintext string, password string, salt 
 	return []byte(base64.URLEncoding.EncodeToString(buf))
 }
 
+func findPython() string {
+	for _, name := range []string{"python3", "python"} {
+		bin, err := exec.LookPath(name)
+		if err != nil {
+			continue
+		}
+		// Verify it is a real interpreter, not the Windows Store App Execution Alias stub.
+		if err := exec.Command(bin, "--version").Run(); err == nil {
+			return bin
+		}
+	}
+	return ""
+}
+
 func TestImportRealSQLiteV1Database(t *testing.T) {
-	pythonBin, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 not available to create real libsqlite3 fixture")
+	pythonBin := findPython()
+	if pythonBin == "" {
+		t.Skip("python3/python not available to create real libsqlite3 fixture")
 	}
 
 	dir := t.TempDir()
