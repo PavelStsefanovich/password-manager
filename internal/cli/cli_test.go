@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -101,5 +103,83 @@ func TestCLIEndToEndWorkflow(t *testing.T) {
 	env, _, errBuf = testEnv("MasterPW#2\n")
 	if code := Run([]string{"rm", "1", "--yes", "--password-stdin"}, env); code != 0 {
 		t.Fatalf("rm failed (%d): %s", code, errBuf.String())
+	}
+}
+
+type failingReader struct {
+	err error
+}
+
+func (f failingReader) Read([]byte) (int, error) {
+	return 0, f.err
+}
+
+func TestReadWindowsPasswordLine(t *testing.T) {
+	tests := []struct {
+		name    string
+		reader  io.Reader
+		want    string
+		wantErr error
+	}{
+		{
+			name:   "terminated by CR",
+			reader: strings.NewReader("Secret123!\rrest"),
+			want:   "Secret123!",
+		},
+		{
+			name:   "terminated by CRLF stops at CR",
+			reader: strings.NewReader("Secret123!\r\n"),
+			want:   "Secret123!",
+		},
+		{
+			name:   "embedded LF ignored before CR",
+			reader: strings.NewReader("ab\ncd\r"),
+			want:   "abcd",
+		},
+		{
+			name:   "backspace and DEL including empty buffer",
+			reader: strings.NewReader("\b\x7fabc\bd\x7fe\r"),
+			want:   "abe",
+		},
+		{
+			name:   "EOF with non-empty input returns bytes and nil",
+			reader: strings.NewReader("NoNewline"),
+			want:   "NoNewline",
+		},
+		{
+			name:    "EOF on empty input returns io.EOF",
+			reader:  strings.NewReader(""),
+			wantErr: io.EOF,
+		},
+		{
+			name:    "non-EOF read error returns error",
+			reader:  failingReader{err: errors.New("boom")},
+			wantErr: errors.New("boom"),
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := readWindowsPasswordLine(tc.reader)
+			if tc.wantErr != nil {
+				if err == nil {
+					t.Fatalf("expected error %v, got nil (bytes=%q)", tc.wantErr, string(got))
+				}
+				if errors.Is(tc.wantErr, io.EOF) {
+					if !errors.Is(err, io.EOF) {
+						t.Fatalf("expected io.EOF, got %v", err)
+					}
+				} else if err.Error() != tc.wantErr.Error() {
+					t.Fatalf("expected error %q, got %q", tc.wantErr.Error(), err.Error())
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if string(got) != tc.want {
+				t.Fatalf("got %q, want %q", string(got), tc.want)
+			}
+		})
 	}
 }

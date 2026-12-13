@@ -85,7 +85,7 @@ Simple Password Manager supports two first-class build workflows:
 
 #### Prerequisites
 - **Go 1.27+:** `winget install GoLang.Go`
-- **Zero C compiler required:** Uses Windows 10/11's built-in Microsoft Edge **WebView2** runtime via pure Go (`CGO_ENABLED=0`). *(Optionally, if `windres` is present in `PATH`, `build-windows.ps1` also embeds the `.ico`, UAC manifest, and `VS_VERSION_INFO` resources.)*
+- **Zero C compiler required:** Uses Windows 10/11's built-in Microsoft Edge **WebView2** runtime via pure Go (`CGO_ENABLED=0`), and `build-windows.ps1` automatically embeds `favicon.ico`, the `asInvoker` + `PerMonitorV2` UAC manifest, and `VS_VERSION_INFO` PE metadata in pure Go (`packaging/windows/gensyso`) with no MinGW or `windres` required.
 
 #### Build, Install & Uninstall (PowerShell)
 ```powershell
